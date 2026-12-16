@@ -65,7 +65,7 @@ public class DetailActivity extends Activity {
         lane.setImageBitmap(Lane.draw(this, j, wide, now));
         lane.setScaleType(ImageView.ScaleType.FIT_XY);
         lane.setContentDescription(Lane.words(j, now));
-        LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(14));
+        LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(16));
         size.setMargins(0, dp(16), 0, dp(8));
         box.addView(lane, size);
         for (int i = 0; i < j.legs.size(); i++) {

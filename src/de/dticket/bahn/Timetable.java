@@ -66,8 +66,6 @@ final class Timetable {
 
     static final String HUB = "München Hbf";
     static final double HUB_LAT = 48.140232, HUB_LON = 11.558335;
-    static final int NONE = 0, GOOD = 1, SLOW = 2, BAD = 3;
-
     static final class Journey {
         final List<Leg> legs = new ArrayList<Leg>();
         JSONObject raw;
@@ -127,20 +125,6 @@ final class Timetable {
         int risk(long now) {
             for (int i = 0; i + 1 < legs.size(); i++) if (legs.get(i + 1).depReal > now && tight(i)) return i;
             return -1;
-        }
-
-        /** Farbe des Balkens: BAD bei Umstieg unter 5 Minuten oder Ausfall, SLOW bei Umstieg von 5 bis 10 Minuten oder über 5 Minuten Verspätung, GOOD sonst, NONE ohne Echtzeitdaten. */
-        int tone(long now) {
-            if (cancelled || risk(now) >= 0) return BAD;
-            for (int i = 0; i + 1 < legs.size(); i++) if (legs.get(i + 1).depReal > now && snug(i)) return SLOW;
-            boolean known = false;
-            int late = 0;
-            for (Leg l : legs) {
-                if (l.arrReal <= now && l != last()) continue;
-                known |= l.live;
-                late = Math.max(late, Math.max(l.depReal > now ? l.depDelay() : 0, l.arrDelay()));
-            }
-            return late > 5 ? SLOW : known ? GOOD : NONE;
         }
 
         /** Kurzer Hinweis auf einen gefährdeten Anschluss, sonst null. */
@@ -421,7 +405,7 @@ final class Timetable {
         c.setConnectTimeout(8000);
         c.setReadTimeout(20000);
         // Transitous verlangt Name, Version und Kontakt in jeder Anfrage.
-        c.setRequestProperty("User-Agent", "BahnMitDTicket/1.9 (" + contact.replaceAll("[^\\x21-\\x7E]", "") + ")");
+        c.setRequestProperty("User-Agent", "BahnMitDTicket/2.0 (" + contact.replaceAll("[^\\x21-\\x7E]", "") + ")");
         c.setRequestProperty("Accept", "application/json");
         try {
             int code = c.getResponseCode();

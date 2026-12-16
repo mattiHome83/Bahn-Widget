@@ -7,13 +7,15 @@
     <color name="ink">#FFFFFF</color>
     <color name="soft">#C3C4C5</color>
     <color name="accent">#FFC24D</color>
-    <color name="passed">#77787C</color>
+    <color name="passed">#494B4F</color>
     <color name="muted">#A3A4A6</color>
     <color name="box">#383A3E</color>
     <color name="good">#5FD38A</color>
     <color name="slow">#FFC24D</color>
     <color name="bad">#FF6B5E</color>
     <color name="metro">#2F6FD0</color>
+    <color name="line">#8A8C91</color>
+    <color name="pill">#3A3C42</color>
     <color name="late">#FFB3A1</color>
     <style name="App" parent="android:Theme.Material">
         <item name="android:windowBackground">@color/ground</item>

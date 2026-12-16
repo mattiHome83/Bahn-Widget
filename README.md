@@ -14,9 +14,11 @@ Das Widget zeigt die nächsten drei Verbindungen. „<“ und „>“ oben recht
 
 `release/MuenchenMitDTicket.apk` ist eine eigene App, sie läuft neben der ersten. Ziel kann dort jede Haltestelle von S-Bahn, U-Bahn, Tram oder Bus sein, die Verbindung reicht vom Startbahnhof bis dorthin. „Ab Hbf“ im Widget zeigt nur die Weiterfahrt ab München Hbf. Ist ein Zug angepinnt, zählt sie ab dessen erwarteter Ankunft, auch bei Verspätung und auch ab Pasing oder Ost, wenn dort umgestiegen wird. Beide Apps entstehen aus demselben Code, die Unterschiede liegen in `muenchen/`. Bauen: `./build.sh muenchen`.
 
-## Balken
+## Linie und Umstiege
 
-Ein Stück je Zug, dazwischen eine Lücke je Umstieg. Grün: höchstens 5 Minuten Verspätung. Gelb: mehr als 5 Minuten oder ein Umstieg von 5 bis 10 Minuten. Rot: ein Umstieg unter 5 Minuten oder ein Ausfall. Grau: keine Echtzeitdaten. Vor jedem Stück steht das Fahrzeug: Bahn, U-Bahn, Tram oder Bus. Nach der Abfahrt fährt es auf dem Balken mit. Die Position ist berechnet aus Abfahrt, Ankunft und Verspätung, nicht per GPS.
+Unter jeder Verbindung steht eine Linie, ein Stück je Fahrt, so lang wie ihre Dauer. Dazwischen steht die Umstiegszeit nach jetzigem Stand: rot unter 5 Minuten, gelb von 5 bis 10, sonst grau, „verpasst“ bei nicht erreichbarem Anschluss. Unterwegs fährt ein Symbol für Bahn, U-Bahn, Tram oder Bus mit. Die Position ist aus Abfahrt, Ankunft und Verspätung berechnet, nicht per GPS.
+
+Neben der Abfahrt steht die Verspätung. „+0“ in Grün heißt pünktlich laut Echtzeit, ohne Echtzeitdaten bleibt die Stelle leer.
 
 ## Verbindung anpinnen
 

@@ -198,7 +198,7 @@ public class MainActivity extends Activity {
         List<Timetable.Journey> list = store.list();
         Timetable.Journey pin = store.pinned();
         int next = Timetable.start(list, "", now);
-        results.setText("Stand " + Timetable.clock(store.at()) + ". Antippen zeigt Umstiege und Gleise, die Nadel pinnt deine Fahrt oben im Widget an.\nBalken: grün pünktlich, gelb Umstieg 5 bis 10 min oder über 5 min Verspätung, rot Umstieg unter 5 min, grau ohne Echtzeitdaten.");
+        results.setText("Stand " + Timetable.clock(store.at()) + ". Antippen zeigt Umstiege und Gleise, die Nadel pinnt deine Fahrt oben im Widget an.\nZahl auf der Linie: Umstiegszeit, rot unter 5 min, gelb 5 bis 10 min. +0: pünktlich laut Echtzeit.");
         if (pin != null) entry(pin, "Angepinnt: " + pin.first().from + " → " + pin.last().to + "\n", R.color.accent, true, now);
         button(rows, "Früher", new View.OnClickListener() { @Override public void onClick(View v) { more(false); } });
         for (int i = Math.max(0, next - before); i < Math.min(list.size(), next + after); i++) entry(list.get(i), "", i < next ? R.color.muted : R.color.ink, false, now);
@@ -234,7 +234,7 @@ public class MainActivity extends Activity {
         LinearLayout line = new LinearLayout(this);
         line.setGravity(Gravity.CENTER_VERTICAL);
         rows.addView(line);
-        TextView t = text(line, before + Timetable.when(j.plan, now) + (j.cancelled ? " fällt aus" : j.delay() > 0 ? " +" + j.delay() : "") + "   " + (Store.city(this) ? j.chain() : j.meta()) + "   " + j.arrival(), 16);
+        TextView t = text(line, before + Timetable.when(j.plan, now) + (j.cancelled ? " fällt aus" : j.delay() > 0 || j.live ? " +" + j.delay() : "") + "   " + (Store.city(this) ? j.chain() : j.meta()) + "   " + j.arrival(), 16);
         t.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         t.setTextColor(getColor(color));
         t.setBackgroundResource(touch.resourceId);
@@ -246,7 +246,7 @@ public class MainActivity extends Activity {
         lane.setImageBitmap(Lane.draw(this, j, Math.min(600, getResources().getConfiguration().screenWidthDp - 40), now));
         lane.setScaleType(ImageView.ScaleType.FIT_XY);
         lane.setContentDescription(Lane.words(j, now));
-        rows.addView(lane, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(14)));
+        rows.addView(lane, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(16)));
         if (!Store.canPin(j)) return;
         ImageView p = new ImageView(this);
         p.setImageResource(R.drawable.ic_pin);

@@ -100,10 +100,10 @@ public class BahnWidget extends AppWidgetProvider {
         int from = Timetable.start(list, s.pageKey(), base);
         boolean empty = from >= list.size(), ready = s.ready();
 
-        // Platz in dp: 50 für Kopf und Rand, angepinnt 68 groß oder 34 als Zeile mit Balken. Der Rest gehört den Fahrten.
+        // Platz in dp: 50 für Kopf und Rand, angepinnt 70 groß oder 36 als Zeile mit Linie. Der Rest gehört den Fahrten.
         boolean big = pin != null && high >= 220;
-        int n = Math.max(1, Math.min(3, (high - 50 - (pin == null ? 0 : big ? 68 : 34)) / 18));
-        boolean lanes = (high - 50 - (pin == null ? 0 : big ? 68 : 34)) / n >= 34;
+        int n = Math.max(1, Math.min(3, (high - 50 - (pin == null ? 0 : big ? 70 : 36)) / 18));
+        boolean lanes = (high - 50 - (pin == null ? 0 : big ? 70 : 36)) / n >= 36;
 
         // Der Kopf öffnet die App, die Uhrzeit rechts ist der Stand und lädt neu.
         PendingIntent edit = screen(c, new Intent(c, MainActivity.class).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id).setData(Uri.parse("bahn:" + id)));
@@ -182,7 +182,7 @@ public class BahnWidget extends AppWidgetProvider {
         int late = s.delay();
         v.setTextViewText(R.id.time, Timetable.clock(s.plan));
         v.setTextViewText(R.id.delay, s.cancelled ? "fällt aus" : late > 0 ? "+" + late + " min" : s.live ? "pünktlich" : "ohne Echtzeit");
-        v.setTextColor(R.id.delay, c.getColor(s.cancelled || late > 0 ? R.color.late : R.color.soft));
+        v.setTextColor(R.id.delay, c.getColor(s.cancelled || late > 0 ? R.color.late : s.live ? R.color.good : R.color.soft));
         v.setTextViewText(R.id.meta, warning != null ? warning : s.text);
         v.setTextColor(R.id.meta, c.getColor(warning != null ? R.color.late : R.color.soft));
         v.setTextViewText(R.id.arrival, j.goal(s, now));
@@ -198,7 +198,9 @@ public class BahnWidget extends AppWidgetProvider {
         String text = Store.city(c) && (!mine || now < j.real) ? j.chain() : s.text;
         if (wide < 300 && (!mine || now < j.real)) text = j.lines();
         r.setTextViewText(R.id.r_time, Timetable.when(s.plan, now));
-        r.setTextViewText(R.id.r_delay, s.cancelled ? "entfällt" : s.delay() > 0 ? "+" + s.delay() : "");
+        r.setTextViewText(R.id.r_delay, s.cancelled ? "entfällt" : s.delay() > 0 || s.live ? "+" + s.delay() : "");
+        // "+0" in Grün heißt pünktlich laut Echtzeit. Ohne Echtzeitdaten bleibt die Stelle leer.
+        r.setTextColor(R.id.r_delay, c.getColor(s.cancelled || s.delay() > 0 ? R.color.late : R.color.good));
         r.setTextViewText(R.id.r_meta, warning != null ? warning : text);
         r.setTextColor(R.id.r_meta, c.getColor(warning != null ? R.color.late : gone ? R.color.muted : R.color.soft));
         r.setTextColor(R.id.r_time, c.getColor(gone ? R.color.muted : R.color.ink));
