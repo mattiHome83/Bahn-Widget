@@ -25,7 +25,7 @@ public class RefreshJob extends JobService {
             @Override public void run() {
                 new Store(RefreshJob.this, 0).refreshPin();
                 for (int id : BahnWidget.ids(RefreshJob.this)) {
-                    new Store(RefreshJob.this, id).refresh();
+                    new Store(RefreshJob.this, id).shown().refresh();
                     BahnWidget.draw(RefreshJob.this, id, false);
                 }
                 jobFinished(params, false);

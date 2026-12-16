@@ -15,7 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class BahnWidget extends AppWidgetProvider {
-    private static final String REFRESH = "de.dticket.bahn.REFRESH", DRAW = "de.dticket.bahn.DRAW", EARLIER = "de.dticket.bahn.EARLIER", LATER = "de.dticket.bahn.LATER";
+    private static final String REFRESH = "de.dticket.bahn.REFRESH", DRAW = "de.dticket.bahn.DRAW", HUB = "de.dticket.bahn.HUB", EARLIER = "de.dticket.bahn.EARLIER", LATER = "de.dticket.bahn.LATER";
 
     @Override public void onReceive(final Context c, final Intent i) {
         final String action = i.getAction();
@@ -29,11 +29,15 @@ public class BahnWidget extends AppWidgetProvider {
             final PendingResult pending = goAsync();
             new Thread(new Runnable() {
                 @Override public void run() {
-                    try { new Store(c, id).turn(LATER.equals(action), n); } finally { draw(c, id, false); if (pending != null) pending.finish(); }
+                    try { new Store(c, id).shown().turn(LATER.equals(action), n); } finally { draw(c, id, false); if (pending != null) pending.finish(); }
                 }
             }).start();
+        } else if (HUB.equals(action) && id != 0) {
+            Store s = new Store(c, id);
+            s.hubOn(!s.hubOn());
+            if (System.currentTimeMillis() - s.shown().at() > 2 * 60000) load(c, new int[] {id}); else draw(c, id, false);
         } else if (REFRESH.equals(action) && id != 0) {
-            new Store(c, id).unpage();
+            new Store(c, id).shown().unpage();
             load(c, new int[] {id});
         } else {
             super.onReceive(c, i);
@@ -44,9 +48,16 @@ public class BahnWidget extends AppWidgetProvider {
         final PendingResult pending = goAsync();
         new Thread(new Runnable() {
             @Override public void run() {
-                try { new Store(c, 0).refreshPin(); drawAll(c); } finally { if (pending != null) pending.finish(); }
+                try { syncPin(c); } finally { if (pending != null) pending.finish(); }
             }
         }).start();
+    }
+
+    /** Holt den Stand der angepinnten Fahrt und zeichnet neu. Kommt der Zug später an, verschiebt sich auch die Weiterfahrt. Nicht im Hauptthread aufrufen. */
+    static void syncPin(Context c) {
+        new Store(c, 0).refreshPin();
+        for (int id : ids(c)) { Store s = new Store(c, id).shown(); if (s.isHub()) s.refresh(); }
+        drawAll(c);
     }
 
     static void drawAll(Context c) { for (int id : ids(c)) draw(c, id, false); }
@@ -67,7 +78,7 @@ public class BahnWidget extends AppWidgetProvider {
             @Override public void run() {
                 try {
                     new Store(c, 0).refreshPin();
-                    for (int id : ids) { new Store(c, id).refresh(); draw(c, id, false); }
+                    for (int id : ids) { new Store(c, id).shown().refresh(); draw(c, id, false); }
                 } finally {
                     if (pending != null) pending.finish();
                 }
@@ -79,14 +90,14 @@ public class BahnWidget extends AppWidgetProvider {
 
     static void draw(Context c, int id, boolean loading) {
         AppWidgetManager m = AppWidgetManager.getInstance(c);
-        Store s = new Store(c, id);
+        Store own = new Store(c, id), s = own.shown();
         Bundle size = m.getAppWidgetOptions(id);
         int high = size.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 110), wide = size.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250);
-        long now = System.currentTimeMillis();
+        long now = System.currentTimeMillis(), base = s.base();
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget);
         Timetable.Journey pin = s.pinned();
         List<Timetable.Journey> list = s.list();
-        int from = Timetable.start(list, s.pageKey(), now);
+        int from = Timetable.start(list, s.pageKey(), base);
         boolean empty = from >= list.size(), ready = s.ready();
 
         // Platz in dp: 44 für Kopf und Rand, 24 je Knopf, angepinnt 68 groß oder 34 als Zeile mit Balken. Der Rest gehört den Fahrten.
@@ -100,6 +111,11 @@ public class BahnWidget extends AppWidgetProvider {
         PendingIntent edit = screen(c, new Intent(c, MainActivity.class).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id).setData(Uri.parse("bahn:" + id)));
         long at = pin != null ? Math.min(s.pinAt(), s.at() == 0 ? s.pinAt() : s.at()) : s.at();
         v.setTextViewText(R.id.route, s.fromId().isEmpty() ? "Bahn mit D-Ticket" : s.fromName() + " → " + s.toName());
+        boolean city = Store.city(c) && ready;
+        v.setViewVisibility(R.id.hub, city ? View.VISIBLE : View.GONE);
+        // Der Knopf nennt die jeweils andere Ansicht.
+        v.setTextViewText(R.id.hub, s.isHub() ? "Ganze Reise" : own.hubName().equals(Timetable.HUB) ? "Ab Hbf" : "Ab " + own.hubName().replace("München-", "").replace("München ", ""));
+        v.setOnClickPendingIntent(R.id.hub, tap(c, HUB, id));
         v.setTextViewText(R.id.stand, !ready ? "" : loading ? "Lädt" : at == 0 ? "Neu laden" : (s.failed() ? "Offline, " : "Stand ") + Timetable.clock(at));
         v.setTextColor(R.id.stand, c.getColor(s.failed() && !loading ? R.color.late : R.color.soft));
         v.setContentDescription(R.id.stand, "Stand " + Timetable.clock(at) + ", tippen zum Aktualisieren");
@@ -151,7 +167,7 @@ public class BahnWidget extends AppWidgetProvider {
 
         // Zur nächsten Abfahrt oder Ankunft neu zeichnen. Eine angepinnte Fahrt holt etwa alle 5 Minuten neue Verspätungen, unterwegs rückt der Zug alle 2 Minuten weiter.
         // Der Wecker weckt das Handy nicht auf, er holt den Abruf beim nächsten Einschalten nach.
-        int first = Timetable.start(list, "", now);
+        int first = Timetable.start(list, "", base);
         long next = first < list.size() ? list.get(first).real + 31000 : now + 15 * 60000;
         if (pin != null) next = Math.min(next, pin.step(now).done ? now + 5 * 60000 : Math.min(now + (now > pin.real ? 2 : 5) * 60000, Math.max(now + 60000, pin.step(now).real + 31000)));
         if (s.paging()) next = Math.min(next, s.pageUntil() + 1000);
@@ -186,9 +202,10 @@ public class BahnWidget extends AppWidgetProvider {
         // Frühere Fahrten zeigen ihre Abfahrt, daran erkennt man den eigenen Zug.
         Timetable.Step s = j.step(mine ? now : j.real);
         String warning = mine ? j.warning(now) : null;
+        String text = Store.city(c) && (!mine || now < j.real) ? j.chain() : s.text;
         r.setTextViewText(R.id.r_time, Timetable.when(s.plan, now));
         r.setTextViewText(R.id.r_delay, s.cancelled ? "entfällt" : s.delay() > 0 ? "+" + s.delay() : "");
-        r.setTextViewText(R.id.r_meta, warning != null ? warning : s.text);
+        r.setTextViewText(R.id.r_meta, warning != null ? warning : text);
         r.setTextColor(R.id.r_meta, c.getColor(warning != null ? R.color.late : gone ? R.color.muted : R.color.soft));
         r.setTextColor(R.id.r_time, c.getColor(gone ? R.color.muted : R.color.ink));
         r.setTextViewText(R.id.r_arrival, "an " + Timetable.clock(j.arrPlan));

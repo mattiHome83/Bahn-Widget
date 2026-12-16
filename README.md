@@ -10,6 +10,10 @@ Android-App mit Startbildschirm-Widget: die nächsten Verbindungen zwischen zwei
 
 Das Widget zeigt die nächsten drei Verbindungen. „Früher“ und „Später“ blättern jeweils um drei weiter und laden bei Bedarf nach. Nach zehn Minuten oder beim Neuladen springt es zurück zu jetzt. Ein Tipp auf die Strecke öffnet die App, dort lassen sich Bahnhöfe und Richtung ändern, je Widget eigene. Ein Tipp auf die Uhrzeit rechts oben lädt neu, sonst geschieht das etwa alle 15 Minuten, im Energiesparmodus später.
 
+## Zweite App: München mit D-Ticket
+
+`release/MuenchenMitDTicket.apk` ist eine eigene App, sie läuft neben der ersten. Ziel kann dort jede Haltestelle von S-Bahn, U-Bahn, Tram oder Bus sein, die Verbindung reicht vom Startbahnhof bis dorthin. „Ab Hbf“ im Widget zeigt nur die Weiterfahrt ab München Hbf. Ist ein Zug angepinnt, zählt sie ab dessen erwarteter Ankunft, auch bei Verspätung und auch ab Pasing oder Ost, wenn dort umgestiegen wird. Beide Apps entstehen aus demselben Code, die Unterschiede liegen in `muenchen/`. Bauen: `./build.sh muenchen`.
+
 ## Balken
 
 Ein Stück je Zug, ein Punkt je Umstieg. Grün: höchstens 5 Minuten Verspätung. Gelb: mehr als 5 Minuten. Rot: ein Umstieg unter 3 Minuten oder ein Ausfall. Grau: keine Echtzeitdaten. Der kleine Zug zeigt die Position, berechnet aus Abfahrt, Ankunft und Verspätung, nicht per GPS.

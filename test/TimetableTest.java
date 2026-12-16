@@ -59,6 +59,17 @@ public class TimetableTest {
         is(Timetable.GOOD, l.get(0).tone(start)); is(5, l.get(0).delay()); is(Timetable.SLOW, l.get(3).tone(start)); is(Timetable.NONE, l.get(7).tone(start));
         two.getJSONObject(0).put("endTime", "2026-12-16T05:31:00Z");
         is(false, Timetable.merge(j.raw.getJSONArray("legs").getJSONObject(2), trip));
+        // München: Regionalzug bis Hbf, weiter mit U5 oder Bus.
+        String reg = "{\"mode\":\"REGIONAL_RAIL\",\"displayName\":\"RE9\",\"realTime\":true,\"scheduledStartTime\":\"2026-12-16T06:00:00Z\",\"startTime\":\"2026-12-16T06:00:00Z\",\"scheduledEndTime\":\"2026-12-16T06:40:00Z\",\"endTime\":\"2026-12-16T06:47:00Z\",\"from\":{\"name\":\"Augsburg Hbf\",\"track\":\"4\"},\"to\":{\"name\":\"München Hauptbahnhof\",\"lat\":48.14,\"lon\":11.56}}";
+        String sub = reg.replace("REGIONAL_RAIL", "SUBWAY").replace("RE9", "U5").replace("T06:40", "T07:02").replace("T06:47", "T07:02").replace("T06:00", "T06:52").replace("München Hauptbahnhof", "Odeonsplatz").replace("Augsburg Hbf", "Hauptbahnhof").replace(",\"track\":\"4\"", "");
+        Timetable.Journey m = Timetable.journey(new JSONObject("{\"legs\":[" + reg + "," + sub + "]}"));
+        is("RE9 · Gl. 4 → U5", m.chain()); is("München Hbf", m.hub().to); is(Timetable.time("2026-12-16T06:47:00Z"), m.hub().arrReal); is(11.56, m.hub().toLon);
+        is(true, Timetable.journey(new JSONObject("{\"legs\":[" + sub + "]}")).hub() == null);
+        is("Bus 100", Timetable.journey(new JSONObject("{\"legs\":[" + sub.replace("SUBWAY", "BUS").replace("U5", "100") + "]}")).first().line);
+        is("2026-12-16T06:47:00Z", Timetable.iso(m.hub().arrReal));
+        s = Timetable.nearFirst(Timetable.stations("[{\"type\":\"STOP\",\"id\":\"k\",\"name\":\"Marienplatz\",\"lat\":50,\"lon\":8,\"modes\":[\"REGIONAL_RAIL\"]},{\"type\":\"STOP\",\"id\":\"m\",\"name\":\"Marienplatz\",\"lat\":48.137,\"lon\":11.575,\"modes\":[\"SUBWAY\",\"SUBURBAN\",\"BUS\"]}]"));
+        is("m", s.get(0).id); is("U-Bahn, S-Bahn, Bus", s.get(0).modes);
+        is("", db.find("Odeonsplatz", 48.1425, 11.5775, false).id);
         System.out.println("OK");
     }
 }

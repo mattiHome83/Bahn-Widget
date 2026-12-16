@@ -29,13 +29,16 @@ final class DbStations {
     }
 
     /** Gleicher Name im Umkreis von 2 km, sonst der nächste Bahnhof bis 500 m. Ohne Treffer bleiben Name und Koordinaten. */
-    Entry find(String name, double lat, double lon) {
+    Entry find(String name, double lat, double lon) { return find(name, lat, lon, true); }
+
+    /** nearest false: nur bei gleichem Namen, denn neben einer U-Bahn-Station liegt oft ein anderer Bahnhof. */
+    Entry find(String name, double lat, double lon, boolean nearest) {
         Entry near = null;
         double best = 500;
         for (Entry e : all) {
             double y = (e.lat / 1e6 - lat) * 111320, x = (e.lon / 1e6 - lon) * 111320 * Math.cos(Math.toRadians(lat)), m = Math.sqrt(x * x + y * y);
             if (m < 2000 && plain(e.name).equals(plain(name))) return e;
-            if (m < best) { best = m; near = e; }
+            if (nearest && m < best) { best = m; near = e; }
         }
         return near != null ? near : new Entry("", name, Math.round(lat * 1e6), Math.round(lon * 1e6));
     }

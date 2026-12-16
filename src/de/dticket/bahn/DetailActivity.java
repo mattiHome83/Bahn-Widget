@@ -46,8 +46,7 @@ public class DetailActivity extends Activity {
     private void refresh() {
         new Thread(new Runnable() {
             @Override public void run() {
-                store.refreshPin();
-                BahnWidget.drawAll(DetailActivity.this);
+                BahnWidget.syncPin(getApplicationContext());
                 runOnUiThread(new Runnable() { @Override public void run() { if (!isDestroyed()) fill(); } });
             }
         }).start();
@@ -82,6 +81,7 @@ public class DetailActivity extends Activity {
         if (Store.canPin(j)) button(pinned ? "Anpinnen aufheben" : "Anpinnen: bleibt oben im Widget", new View.OnClickListener() {
             @Override public void onClick(View v) {
                 if (pinned) store.unpin(); else store.pin(j);
+                store.hubAuto();
                 BahnWidget.drawAll(DetailActivity.this);
                 fill();
                 if (!pinned) refresh();

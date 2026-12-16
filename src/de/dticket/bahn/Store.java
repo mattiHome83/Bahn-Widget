@@ -14,14 +14,61 @@ final class Store {
     /** Abrufe laufen nacheinander, sonst überschriebe einer die Seiten des anderen. */
     private static final Object NET = new Object();
     private final SharedPreferences p;
-    private final int id;
+    private final String id;
+    private final Context c;
+    private final int widget;
+    /** Nur in der Ansicht "Ab Hbf": ab wann die Weiterfahrt gesucht wird. */
+    private final long after;
 
-    Store(Context c, int id) {
+    Store(Context c, int widget) {
+        this.c = c;
+        this.widget = widget;
+        id = "" + widget;
+        after = 0;
         p = c.getSharedPreferences("bahn", Context.MODE_PRIVATE);
-        this.id = id;
-        if (id != 0 && !p.contains(id + ".fromId") && p.contains("0.fromId"))
+        if (widget != 0 && !p.contains(id + ".fromId") && p.contains("0.fromId"))
             route(p.getString("0.fromId", ""), p.getString("0.fromName", ""), p.getString("0.toId", ""), p.getString("0.toName", ""));
     }
+
+    /** Die Weiterfahrt ab einem Punkt zum selben Ziel, mit eigenem Fahrplan unter "<Nummer>h". */
+    private Store(Store s, String name, double lat, double lon, long after) {
+        c = s.c;
+        p = s.p;
+        widget = s.widget;
+        id = widget + "h";
+        this.after = after;
+        // Koordinaten statt Haltestelle: so zählt der Fußweg zu U-Bahn, Tram und Bus mit.
+        String from = lat + "," + lon;
+        if (!from.equals(fromId()) || !s.toId().equals(toId())) route(from, name, s.toId(), s.toName());
+    }
+
+    static boolean city(Context c) { return c.getResources().getBoolean(R.bool.city); }
+
+    boolean hubOn() { return p.getBoolean(id + ".hubOn", !"".equals(pinHub())); }
+    void hubOn(boolean on) { p.edit().putBoolean(id + ".hubOn", on).commit(); }
+    void hubAuto() { p.edit().remove(id + ".hubOn").commit(); }
+
+    /** Name des Bahnhofs, an dem die angepinnte Fahrt in den Stadtverkehr wechselt, sonst leer. */
+    private String pinHub() {
+        Timetable.Journey pin = pinned();
+        return pin == null || pin.hub() == null ? "" : pin.hub().to;
+    }
+
+    String hubName() { String n = pinHub(); return n.isEmpty() ? Timetable.HUB : n; }
+
+    /** Die Weiterfahrt: mit angepinntem Zug ab dessen erwarteter Ankunft, sonst ab jetzt am Hauptbahnhof. */
+    Store hub() {
+        Timetable.Journey pin = pinned();
+        Timetable.Leg l = pin == null ? null : pin.hub();
+        return l == null ? new Store(this, Timetable.HUB, Timetable.HUB_LAT, Timetable.HUB_LON, 0) : new Store(this, l.to, l.toLat, l.toLon, l.arrReal);
+    }
+
+    /** Was das Widget auflistet. Ohne Ziel gibt es keine Weiterfahrt. */
+    Store shown() { return city(c) && !toId().isEmpty() && hubOn() ? hub() : this; }
+    boolean isHub() { return id.endsWith("h"); }
+
+    /** Ab wann gezählt wird: jetzt, oder die spätere Ankunft des angepinnten Zugs. */
+    long base() { return Math.max(after, System.currentTimeMillis()); }
 
     private String s(String key) { return p.getString(id + "." + key, ""); }
     String fromId() { return s("fromId"); }
@@ -45,7 +92,8 @@ final class Store {
         synchronized (NET) {
             String from = fromId(), to = toId();
             try {
-                JSONObject now = new JSONObject(Timetable.plan(from, to, "", contact()));
+                long base = after > System.currentTimeMillis() ? after : 0;
+                JSONObject now = new JSONObject(Timetable.plan(from, to, base, "", contact()));
                 List<Timetable.Journey> list = Timetable.journeys(now.toString());
                 String prev = now.optString("previousPageCursor"), next = now.optString("nextPageCursor");
                 if (paging() && !s("prev").isEmpty()) {
@@ -53,15 +101,15 @@ final class Store {
                     list = Timetable.join(list, pool());
                     prev = s("prev");
                     next = s("next");
-                } else if (pinned() == null && !prev.isEmpty()) {
+                } else if (!isHub() && pinned() == null && !prev.isEmpty()) {
                     // Die Seite davor gleich mitladen, damit der erste Tipp auf Früher sofort wirkt.
                     try {
-                        JSONObject before = new JSONObject(Timetable.plan(from, to, prev, contact()));
+                        JSONObject before = new JSONObject(Timetable.plan(from, to, base, prev, contact()));
                         list = Timetable.join(list, Timetable.journeys(before.toString()));
                         prev = before.optString("previousPageCursor");
                     } catch (IOException ignored) { }
                 }
-                if (from.equals(fromId()) && to.equals(toId())) keep(list, prev, next).putLong(id + ".at", System.currentTimeMillis()).putBoolean(id + ".failed", false).commit();
+                if (from.equals(fromId()) && to.equals(toId())) keep(list, prev, next).putLong(id + ".at", System.currentTimeMillis()).putLong(id + ".base", base).putBoolean(id + ".failed", false).commit();
                 return null;
             } catch (Exception e) {
                 p.edit().putBoolean(id + ".failed", true).commit();
@@ -79,7 +127,7 @@ final class Store {
                 for (int tries = 0; tries < 3; tries++) {
                     String prev = s("prev"), next = s("next"), cursor = later ? next : prev;
                     if (cursor.isEmpty()) return "Bitte zuerst aktualisieren";
-                    JSONObject page = new JSONObject(Timetable.plan(from, to, cursor, contact()));
+                    JSONObject page = new JSONObject(Timetable.plan(from, to, p.getLong(id + ".base", 0), cursor, contact()));
                     List<Timetable.Journey> old = pool(), all = Timetable.join(old, Timetable.journeys(page.toString()));
                     if (!from.equals(fromId()) || !to.equals(toId())) return null;
                     keep(all, later ? prev : page.optString("previousPageCursor"), later ? page.optString("nextPageCursor") : next).commit();
@@ -125,7 +173,7 @@ final class Store {
     }
 
     private void turnPage(boolean later, int n) {
-        long now = System.currentTimeMillis();
+        long now = base();
         List<Timetable.Journey> list = list();
         int at = Timetable.start(list, pageKey(), now);
         String key = at < list.size() ? list.get(at).key() : "";
@@ -198,12 +246,12 @@ final class Store {
         Timetable.Journey pin = pinned();
         if (pin != null && pin.key().equals(key)) return pin;
         for (Timetable.Journey j : pool()) if (j.key().equals(key)) return j;
-        return null;
+        return city(c) && !isHub() && !toId().isEmpty() ? hub().find(key) : null;
     }
 
     void clear() {
         SharedPreferences.Editor e = p.edit();
-        for (String key : p.getAll().keySet()) if (key.startsWith(id + ".")) e.remove(key);
+        for (String key : p.getAll().keySet()) if (key.startsWith(id + ".") || key.startsWith(id + "h.")) e.remove(key);
         e.commit();
     }
 }

@@ -106,7 +106,7 @@ public class MainActivity extends Activity {
 
     private void label() {
         from.setText("Von: " + (fromId.isEmpty() ? "Bahnhof wählen" : fromName));
-        to.setText("Nach: " + (toId.isEmpty() ? "Bahnhof wählen" : toName));
+        to.setText("Nach: " + (toId.isEmpty() ? Store.city(this) ? "Haltestelle in München wählen" : "Bahnhof wählen" : toName));
     }
 
     private void toast(String words) { Toast.makeText(this, words, Toast.LENGTH_LONG).show(); }
@@ -125,7 +125,7 @@ public class MainActivity extends Activity {
         if (who == null) return;
         final EditText field = new EditText(this);
         field.setSingleLine(true);
-        field.setHint("z. B. Bremen Hbf");
+        field.setHint(!Store.city(this) ? "z. B. Bremen Hbf" : start ? "z. B. Augsburg Hbf" : "Haltestelle, z. B. Odeonsplatz");
         new AlertDialog.Builder(this).setTitle(start ? "Abfahrt" : "Ziel").setView(field).setNegativeButton("Abbrechen", null)
                 .setPositiveButton("Suchen", new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface d, int w) {
@@ -140,7 +140,7 @@ public class MainActivity extends Activity {
             @Override public void run() {
                 List<Timetable.Station> found = null;
                 String problem = null;
-                try { found = Timetable.search(name, who); } catch (Exception e) { problem = "Suche fehlgeschlagen: " + e.getMessage(); }
+                try { found = Store.city(MainActivity.this) && !start ? Timetable.searchCity(name, who) : Timetable.search(name, who); } catch (Exception e) { problem = "Suche fehlgeschlagen: " + e.getMessage(); }
                 final List<Timetable.Station> list = found;
                 final String error = problem;
                 runOnUiThread(new Runnable() { @Override public void run() { if (!isFinishing() && !isDestroyed()) choose(start, list, error); } });
@@ -150,13 +150,13 @@ public class MainActivity extends Activity {
 
     private void choose(final boolean start, final List<Timetable.Station> list, String error) {
         if (error != null) { toast(error); return; }
-        if (list.isEmpty()) { toast("Keinen Bahnhof gefunden"); return; }
+        if (list.isEmpty()) { toast("Nichts gefunden"); return; }
         String[] names = new String[Math.min(10, list.size())];
         for (int i = 0; i < names.length; i++) {
             Timetable.Station s = list.get(i);
-            names[i] = s.name + (s.area.isEmpty() || s.name.contains(s.area) ? "" : ", " + s.area) + (s.rail ? "" : " (kein Zughalt)");
+            names[i] = s.name + (s.area.isEmpty() || s.name.contains(s.area) ? "" : ", " + s.area) + (Store.city(this) ? (s.modes.isEmpty() ? "" : "\n" + s.modes) : s.rail ? "" : " (kein Zughalt)");
         }
-        new AlertDialog.Builder(this).setTitle("Bahnhof wählen").setItems(names, new DialogInterface.OnClickListener() {
+        new AlertDialog.Builder(this).setTitle(Store.city(this) ? "Haltestelle wählen" : "Bahnhof wählen").setItems(names, new DialogInterface.OnClickListener() {
             @Override public void onClick(DialogInterface d, int i) {
                 Timetable.Station s = list.get(i);
                 if (start) { fromId = s.id; fromName = s.name; } else { toId = s.id; toName = s.name; }
@@ -168,7 +168,7 @@ public class MainActivity extends Activity {
     private void save() {
         String who = checkedContact();
         if (who == null) return;
-        if (fromId.isEmpty() || toId.isEmpty()) { toast("Bitte beide Bahnhöfe wählen"); return; }
+        if (fromId.isEmpty() || toId.isEmpty()) { toast("Bitte Start und Ziel wählen"); return; }
         store.contact(who);
         store.route(fromId, fromName, toId, toName);
         if (id != 0) {
@@ -234,7 +234,7 @@ public class MainActivity extends Activity {
         LinearLayout line = new LinearLayout(this);
         line.setGravity(Gravity.CENTER_VERTICAL);
         rows.addView(line);
-        TextView t = text(line, before + Timetable.when(j.plan, now) + (j.cancelled ? " fällt aus" : j.delay() > 0 ? " +" + j.delay() : "") + "   " + j.meta() + "   " + j.arrival(), 16);
+        TextView t = text(line, before + Timetable.when(j.plan, now) + (j.cancelled ? " fällt aus" : j.delay() > 0 ? " +" + j.delay() : "") + "   " + (Store.city(this) ? j.chain() : j.meta()) + "   " + j.arrival(), 16);
         t.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         t.setTextColor(getColor(color));
         t.setBackgroundResource(touch.resourceId);
@@ -258,11 +258,11 @@ public class MainActivity extends Activity {
         p.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 if (pinned) store.unpin(); else store.pin(j);
+                store.hubAuto();
                 show(null);
                 new Thread(new Runnable() {
                     @Override public void run() {
-                        if (!pinned) store.refreshPin();
-                        BahnWidget.drawAll(getApplicationContext());
+                        BahnWidget.syncPin(getApplicationContext());
                         runOnUiThread(new Runnable() { @Override public void run() { if (!isDestroyed()) show(null); } });
                     }
                 }).start();

@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Bahn mit D-Ticket</string>
+    <!-- true in der München-App: Ziele im Stadtverkehr und die Ansicht ab dem Hauptbahnhof -->
+    <bool name="city">false</bool>
     <color name="ground">#24262B</color>
     <color name="ink">#FFFFFF</color>
     <color name="soft">#C3C4C5</color>

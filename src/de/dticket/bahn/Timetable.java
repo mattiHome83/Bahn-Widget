@@ -15,6 +15,7 @@ import java.util.Comparator;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -36,15 +37,19 @@ final class Timetable {
     private static final Pattern FAR_FIRM = Pattern.compile("flix|fernverkehr|westbahn|eurostar", Pattern.CASE_INSENSITIVE);
 
     static final class Station {
-        final String id, name, area;
+        final String id, name, area, modes;
         final boolean rail;
-        Station(String id, String name, String area, boolean rail) { this.id = id; this.name = name; this.area = area; this.rail = rail; }
+        final double lat, lon;
+        Station(String id, String name, String area, String modes, boolean rail, double lat, double lon) {
+            this.id = id; this.name = name; this.area = area; this.modes = modes; this.rail = rail; this.lat = lat; this.lon = lon;
+        }
     }
 
     /** Eine Fahrt ohne Umstieg. */
     static final class Leg {
         long dep, depReal, arr, arrReal;
-        String line, from, to, track, arrTrack, tripId;
+        String line, from, to, track, arrTrack, tripId, mode;
+        double toLat, toLon;
         boolean live, cancelled;
         int depDelay() { return delay(dep, depReal); }
         int arrDelay() { return delay(arr, arrReal); }
@@ -59,6 +64,8 @@ final class Timetable {
         int delay() { return Timetable.delay(plan, real); }
     }
 
+    static final String HUB = "München Hbf";
+    static final double HUB_LAT = 48.140232, HUB_LON = 11.558335;
     static final int NONE = 0, GOOD = 1, SLOW = 2, BAD = 3;
 
     static final class Journey {
@@ -75,6 +82,19 @@ final class Timetable {
         Leg last() { return legs.get(legs.size() - 1); }
         String meta() { return first().lineTrack() + (changes > 0 ? " · " + changes + "× um" : ""); }
         String arrival() { return "an " + clock(arrPlan) + (arrDelay() > 0 ? " +" + arrDelay() : ""); }
+
+        /** Alle Linien in Folge, für den Stadtverkehr: "RE5 · Gl. 18 → U5". */
+        String chain() {
+            StringBuilder s = new StringBuilder(first().lineTrack());
+            for (int i = 1; i < legs.size(); i++) s.append(" → ").append(legs.get(i).line);
+            return s.toString();
+        }
+
+        /** Wo die Reise vom Zug in den Stadtverkehr wechselt: Ankunft des letzten Regionalzugs vor dem Ziel. null, wenn es das nicht gibt. */
+        Leg hub() {
+            for (int i = legs.size() - 2; i >= 0; i--) if (legs.get(i).mode.startsWith("REGIONAL")) return legs.get(i);
+            return null;
+        }
 
         /** Bleibt bei neuen Verspätungen gleich, denn nur Planzeiten und Linien gehen ein. */
         String key() {
@@ -150,7 +170,7 @@ final class Timetable {
 
     /** Suche auf bahn.de mit Bahnhofsnummern, aufgebaut wie ein dort geteilter Link. Der DB Navigator nimmt solche Links an. */
     static String dbLink(DbStations db, Journey j) {
-        DbStations.Entry a = db.find(j.first().from, j.fromLat, j.fromLon), z = db.find(j.last().to, j.toLat, j.toLon);
+        DbStations.Entry a = db.find(j.first().from, j.fromLat, j.fromLon, TRAINS.contains(j.first().mode)), z = db.find(j.last().to, j.toLat, j.toLon, TRAINS.contains(j.last().mode));
         SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.ROOT);
         f.setTimeZone(TimeZone.getTimeZone("Europe/Berlin"));
         return "https://www.bahn.de/buchung/fahrplan/suche#sts=true&so=" + part(a.name) + "&zo=" + part(z.name) + "&kl=2&r=13:16:KLASSENLOS:1&soid=" + part(a.lid()) + "&zoid=" + part(z.lid())
@@ -169,10 +189,27 @@ final class Timetable {
         return stations(get("v1/geocode?type=STOP&language=de&text=" + enc(text), contact));
     }
 
+    /** Haltestellen rund um München, die im Umkreis von 50 km zuerst. */
+    static List<Station> searchCity(String text, String contact) throws IOException, JSONException {
+        return nearFirst(stations(get("v1/geocode?type=STOP&language=de&placeBias=5&place=" + enc(HUB_LAT + "," + HUB_LON) + "&text=" + enc(text), contact)));
+    }
+
+    static List<Station> nearFirst(List<Station> all) {
+        List<Station> near = new ArrayList<Station>(), far = new ArrayList<Station>();
+        for (Station s : all) (meters(s.lat, s.lon, HUB_LAT, HUB_LON) < 50000 ? near : far).add(s);
+        near.addAll(far);
+        return near;
+    }
+
+    static double meters(double lat, double lon, double lat2, double lon2) {
+        double y = (lat - lat2) * 111320, x = (lon - lon2) * 111320 * Math.cos(Math.toRadians(lat));
+        return Math.sqrt(x * x + y * y);
+    }
+
     /** cursor leer: ab jetzt. Sonst die Seite davor oder danach, dabei bleiben alle anderen Angaben gleich. */
-    static String plan(String from, String to, String cursor, String contact) throws IOException {
+    static String plan(String from, String to, long at, String cursor, String contact) throws IOException {
         return get("v6/plan?fromPlace=" + enc(from) + "&toPlace=" + enc(to) + "&transitModes=" + MODES
-                + "&numItineraries=12&maxItineraries=14&detailedLegs=false&language=de" + (cursor.isEmpty() ? "" : "&pageCursor=" + enc(cursor)), contact);
+                + "&numItineraries=12&maxItineraries=14&detailedLegs=false&language=de" + (at == 0 ? "" : "&time=" + enc(iso(at))) + (cursor.isEmpty() ? "" : "&pageCursor=" + enc(cursor)), contact);
     }
 
     static List<Station> stations(String json) throws JSONException {
@@ -183,11 +220,20 @@ final class Timetable {
             if (!"STOP".equals(s.optString("type")) || !"DE".equals(s.optString("country", "DE"))) continue;
             JSONArray modes = s.optJSONArray("modes"), areas = s.optJSONArray("areas");
             boolean train = false;
-            for (int m = 0; modes != null && m < modes.length(); m++) train |= TRAINS.contains(modes.optString(m));
+            Set<String> kinds = new LinkedHashSet<String>();
+            for (int m = 0; modes != null && m < modes.length(); m++) {
+                String mode = modes.optString(m);
+                train |= TRAINS.contains(mode);
+                if (mode.startsWith("REGIONAL")) kinds.add("Regio");
+                else if (mode.equals("SUBURBAN")) kinds.add("S-Bahn");
+                else if (mode.equals("SUBWAY")) kinds.add("U-Bahn");
+                else if (mode.equals("TRAM")) kinds.add("Tram");
+                else if (mode.equals("BUS")) kinds.add("Bus");
+            }
             String area = "";
             for (int a = 0; areas != null && a < areas.length(); a++)
                 if (areas.getJSONObject(a).optBoolean("default")) area = areas.getJSONObject(a).optString("name");
-            (train ? rail : other).add(new Station(s.getString("id"), s.getString("name").replace("Hauptbahnhof", "Hbf"), area, train));
+            (train ? rail : other).add(new Station(s.getString("id"), s.getString("name").replace("Hauptbahnhof", "Hbf"), area, kinds.toString().replaceAll("[\\[\\]]", ""), train, s.optDouble("lat", 0), s.optDouble("lon", 0)));
         }
         rail.addAll(other);
         return rail;
@@ -281,6 +327,10 @@ final class Timetable {
             g.track = from.optString("track").split(" ")[0];
             g.arrTrack = to.optString("track").split(" ")[0];
             g.tripId = l.optString("tripId");
+            g.mode = l.optString("mode");
+            // Bus und Tram heißen in den Daten oft nur "100" oder "19".
+            if (g.line.matches("\\d.*") && (g.mode.equals("BUS") || g.mode.equals("TRAM"))) g.line = (g.mode.equals("BUS") ? "Bus " : "Tram ") + g.line;
+            g.toLat = to.optDouble("lat", 0); g.toLon = to.optDouble("lon", 0);
             g.live = l.optBoolean("realTime");
             g.cancelled = l.optBoolean("cancelled") || from.optBoolean("cancelled") || to.optBoolean("cancelled");
             if (j.legs.isEmpty()) { j.fromLat = from.optDouble("lat", 0); j.fromLon = from.optDouble("lon", 0); }
@@ -337,6 +387,12 @@ final class Timetable {
             for (String key : new String[] {"displayName", "routeShortName", "tripShortName"})
                 if (FAR.matcher(leg.optString(key).trim()).matches()) return false;
         return true;
+    }
+
+    static String iso(long ms) {
+        SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.ROOT);
+        f.setTimeZone(TimeZone.getTimeZone("UTC"));
+        return f.format(new Date(ms));
     }
 
     static long time(String iso) throws JSONException {
