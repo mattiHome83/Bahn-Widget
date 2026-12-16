@@ -100,23 +100,21 @@ public class BahnWidget extends AppWidgetProvider {
         int from = Timetable.start(list, s.pageKey(), base);
         boolean empty = from >= list.size(), ready = s.ready();
 
-        // Platz in dp: 44 für Kopf und Rand, 24 je Knopf, angepinnt 68 groß oder 34 als Zeile mit Balken. Der Rest gehört den Fahrten.
-        boolean split = high >= 145, big = pin != null && high >= 262;
-        int room = high - 44 - (split ? 48 : 24) - (pin == null ? 0 : big ? 68 : 34);
-        int n = Math.max(1, Math.min(3, room / 18));
-        boolean lanes = room / n >= 34;
-        int pad = Math.round((room / n >= 46 ? 8 : 4) * c.getResources().getDisplayMetrics().density);
+        // Platz in dp: 50 für Kopf und Rand, angepinnt 68 groß oder 34 als Zeile mit Balken. Der Rest gehört den Fahrten.
+        boolean big = pin != null && high >= 220;
+        int n = Math.max(1, Math.min(3, (high - 50 - (pin == null ? 0 : big ? 68 : 34)) / 18));
+        boolean lanes = (high - 50 - (pin == null ? 0 : big ? 68 : 34)) / n >= 34;
 
-        // Ohne Symbole: der Kopf öffnet die App, die Uhrzeit rechts lädt neu.
+        // Der Kopf öffnet die App, die Uhrzeit rechts ist der Stand und lädt neu.
         PendingIntent edit = screen(c, new Intent(c, MainActivity.class).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id).setData(Uri.parse("bahn:" + id)));
         long at = pin != null ? Math.min(s.pinAt(), s.at() == 0 ? s.pinAt() : s.at()) : s.at();
-        v.setTextViewText(R.id.route, s.fromId().isEmpty() ? "Bahn mit D-Ticket" : s.fromName() + " → " + s.toName());
+        v.setTextViewText(R.id.route, s.fromId().isEmpty() ? "Bahn mit D-Ticket" : s.fromName() + "\n→ " + s.toName());
         boolean city = Store.city(c) && ready;
         v.setViewVisibility(R.id.hub, city ? View.VISIBLE : View.GONE);
         // Der Knopf nennt die jeweils andere Ansicht.
         v.setTextViewText(R.id.hub, s.isHub() ? "Ganze Reise" : own.hubName().equals(Timetable.HUB) ? "Ab Hbf" : "Ab " + own.hubName().replace("München-", "").replace("München ", ""));
         v.setOnClickPendingIntent(R.id.hub, tap(c, HUB, id));
-        v.setTextViewText(R.id.stand, !ready ? "" : loading ? "Lädt" : at == 0 ? "Neu laden" : (s.failed() ? "Offline, " : "Stand ") + Timetable.clock(at));
+        v.setTextViewText(R.id.stand, !ready ? "" : loading ? "Lädt" : at == 0 ? "Neu laden" : (s.failed() ? "Offline " : "") + Timetable.clock(at));
         v.setTextColor(R.id.stand, c.getColor(s.failed() && !loading ? R.color.late : R.color.soft));
         v.setContentDescription(R.id.stand, "Stand " + Timetable.clock(at) + ", tippen zum Aktualisieren");
         v.setOnClickPendingIntent(R.id.route, edit);
@@ -153,15 +151,9 @@ public class BahnWidget extends AppWidgetProvider {
             }
         }
 
-        // Unter 145 dp Höhe stehen beide Knöpfe nebeneinander unter den Fahrten.
-        v.setViewVisibility(R.id.earlier_bar, ready && split ? View.VISIBLE : View.GONE);
-        v.setViewVisibility(R.id.later_bar, ready && split ? View.VISIBLE : View.GONE);
-        v.setViewVisibility(R.id.both_bar, ready && !split ? View.VISIBLE : View.GONE);
-        for (int b : new int[] {R.id.earlier, R.id.earlier2, R.id.later, R.id.later2}) {
-            boolean later = b == R.id.later || b == R.id.later2;
-            v.setTextViewText(b, loading ? "Lädt" : later ? "Später" : "Früher");
-            v.setViewPadding(b, 0, pad, 0, pad);
-            v.setOnClickPendingIntent(b, PendingIntent.getBroadcast(c, id, new Intent(c, BahnWidget.class).setAction(later ? LATER : EARLIER)
+        for (int b : new int[] {R.id.earlier, R.id.later}) {
+            v.setViewVisibility(b, ready ? View.VISIBLE : View.GONE);
+            v.setOnClickPendingIntent(b, PendingIntent.getBroadcast(c, id, new Intent(c, BahnWidget.class).setAction(b == R.id.later ? LATER : EARLIER)
                     .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id).putExtra("n", n), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         }
 

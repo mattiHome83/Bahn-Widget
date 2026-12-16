@@ -13,6 +13,7 @@
     <color name="good">#5FD38A</color>
     <color name="slow">#FFC24D</color>
     <color name="bad">#FF6B5E</color>
+    <color name="metro">#2F6FD0</color>
     <color name="late">#FFB3A1</color>
     <style name="App" parent="android:Theme.Material">
         <item name="android:windowBackground">@color/ground</item>

@@ -8,7 +8,7 @@ Android-App mit Startbildschirm-Widget: die nächsten Verbindungen zwischen zwei
 2. App öffnen, Kontakt eintragen, beide Bahnhöfe wählen, speichern.
 3. „Widget zum Startbildschirm hinzufügen“ antippen.
 
-Das Widget zeigt die nächsten drei Verbindungen. „Früher“ und „Später“ blättern jeweils um drei weiter und laden bei Bedarf nach. Nach zehn Minuten oder beim Neuladen springt es zurück zu jetzt. Ein Tipp auf die Strecke öffnet die App, dort lassen sich Bahnhöfe und Richtung ändern, je Widget eigene. Ein Tipp auf die Uhrzeit rechts oben lädt neu, sonst geschieht das etwa alle 15 Minuten, im Energiesparmodus später.
+Das Widget zeigt die nächsten drei Verbindungen. „<“ und „>“ oben rechts blättern jeweils um drei zurück oder weiter und laden bei Bedarf nach. Nach zehn Minuten oder beim Neuladen springt es zurück zu jetzt. Ein Tipp auf die Strecke öffnet die App, dort lassen sich Bahnhöfe und Richtung ändern, je Widget eigene. Ein Tipp auf die Uhrzeit rechts oben lädt neu, sonst geschieht das etwa alle 15 Minuten, im Energiesparmodus später.
 
 ## Zweite App: München mit D-Ticket
 
@@ -16,7 +16,7 @@ Das Widget zeigt die nächsten drei Verbindungen. „Früher“ und „Später�
 
 ## Balken
 
-Ein Stück je Zug, ein Punkt je Umstieg. Grün: höchstens 5 Minuten Verspätung. Gelb: mehr als 5 Minuten. Rot: ein Umstieg unter 3 Minuten oder ein Ausfall. Grau: keine Echtzeitdaten. Der kleine Zug zeigt die Position, berechnet aus Abfahrt, Ankunft und Verspätung, nicht per GPS.
+Ein Stück je Zug, dazwischen eine Lücke je Umstieg. Grün: höchstens 5 Minuten Verspätung. Gelb: mehr als 5 Minuten. Rot: ein Umstieg unter 3 Minuten oder ein Ausfall. Grau: keine Echtzeitdaten. Vor jedem Stück steht das Fahrzeug: Bahn, U-Bahn, Tram oder Bus. Nach der Abfahrt fährt es auf dem Balken mit. Die Position ist berechnet aus Abfahrt, Ankunft und Verspätung, nicht per GPS.
 
 ## Verbindung anpinnen
 
