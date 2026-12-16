@@ -10,6 +10,10 @@ Android-App mit Startbildschirm-Widget: die nächsten Verbindungen zwischen zwei
 
 Das Widget zeigt in jeder Größe mindestens die nächsten drei Verbindungen, höher gezogen weitere. Jedes Widget kann über den Stift eine eigene Strecke bekommen. Das Widget lädt etwa alle 15 Minuten neu und sofort beim Tippen auf den Kreispfeil. Im Energiesparmodus kann es später werden.
 
+## Sprung in den DB Navigator
+
+Ein Tipp auf eine Verbindung öffnet im DB Navigator die Suche mit Start, Ziel, Abfahrtszeit und D-Ticket-Filter. Ohne DB Navigator öffnet sich bahn.de im Browser. Direkt auf die Detailseite einer Verbindung zu springen geht nicht, weil dafür eine Kennung nötig ist, die nur die DB vergibt.
+
 ## Grenzen
 
 - ICE, IC/EC, Nachtzüge, FlixTrain und Fernbusse werden aussortiert, auch einzelne IC-Züge, die für das Deutschlandticket freigegeben sind. Ob das Ticket auf jeder Fahrt gilt, prüft die App nicht.

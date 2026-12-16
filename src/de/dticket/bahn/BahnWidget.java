@@ -91,6 +91,7 @@ public class BahnWidget extends AppWidgetProvider {
                 row.setTextViewText(R.id.r_meta, r.meta());
                 row.setTextViewText(R.id.r_arrival, "an " + Timetable.clock(r.arrPlan));
                 row.setViewVisibility(R.id.r_arrival, wide < 230 ? View.GONE : View.VISIBLE);
+                row.setOnClickPendingIntent(R.id.row, db(c, s, r));
                 v.addView(R.id.rows, row);
             }
             // Nach der Abfahrt rückt die nächste Fahrt nach, auch ohne neuen Abruf.
@@ -102,11 +103,16 @@ public class BahnWidget extends AppWidgetProvider {
         Intent open = new Intent(c, MainActivity.class).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id).setData(Uri.parse("bahn:" + id)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         PendingIntent show = PendingIntent.getActivity(c, id, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         v.setOnClickPendingIntent(R.id.edit, show);
-        v.setOnClickPendingIntent(R.id.next, show);
-        v.setOnClickPendingIntent(R.id.rows, show);
+        v.setOnClickPendingIntent(R.id.next, list.isEmpty() ? show : db(c, s, list.get(0)));
         v.setOnClickPendingIntent(R.id.swap, tap(c, SWAP, id));
         v.setOnClickPendingIntent(R.id.refresh, tap(c, REFRESH, id));
         m.updateAppWidget(id, v);
+    }
+
+    /** Öffnet diese Fahrt im DB Navigator. */
+    private static PendingIntent db(Context c, Store s, Timetable.Journey j) {
+        Intent i = new Intent(c, OpenActivity.class).setData(Uri.parse(Timetable.dbLink(s.fromName(), s.toName(), j.plan))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        return PendingIntent.getActivity(c, 0, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
     private static PendingIntent tap(Context c, String action, int id) {

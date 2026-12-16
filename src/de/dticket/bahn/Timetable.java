@@ -56,6 +56,18 @@ final class Timetable {
         return f.format(new Date(ms));
     }
 
+    /** Suche auf bahn.de zur planmäßigen Abfahrt, nur D-Ticket-Verbindungen (dltv). Der DB Navigator nimmt solche Links an. */
+    static String dbLink(String from, String to, long plan) {
+        SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.ROOT);
+        f.setTimeZone(TimeZone.getTimeZone("Europe/Berlin"));
+        try {
+            return "https://www.bahn.de/buchung/fahrplan/suche#sts=true&so=" + enc(from).replace("+", "%20") + "&zo=" + enc(to).replace("+", "%20")
+                    + "&kl=2&r=13:16:KLASSENLOS:1&hd=" + f.format(new Date(plan)) + "&hza=D&hz=%5B%5D&ar=false&s=false&d=false&vm=00,01,02,03,04,05,06,07,08,09&fm=false&bp=false&dlt=true&dltv=true";
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     static List<Station> search(String text, String contact) throws IOException, JSONException {
         return stations(get("v1/geocode?type=STOP&language=de&text=" + enc(text), contact));
     }
@@ -147,7 +159,7 @@ final class Timetable {
         c.setConnectTimeout(8000);
         c.setReadTimeout(20000);
         // Transitous verlangt Name, Version und Kontakt in jeder Anfrage.
-        c.setRequestProperty("User-Agent", "BahnMitDTicket/1.1 (" + contact.replaceAll("[^\\x21-\\x7E]", "") + ")");
+        c.setRequestProperty("User-Agent", "BahnMitDTicket/1.2 (" + contact.replaceAll("[^\\x21-\\x7E]", "") + ")");
         c.setRequestProperty("Accept", "application/json");
         try {
             int code = c.getResponseCode();

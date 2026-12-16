@@ -20,6 +20,10 @@ public class TimetableTest {
         is(false, Timetable.allowed(leg("HIGHSPEED_RAIL", "X", ""))); is(false, Timetable.allowed(leg("COACH", "X", ""))); is(true, Timetable.allowed(leg("BUS", "SEV", "")));
         List<Timetable.Station> s = Timetable.stations("[{\"type\":\"STOP\",\"id\":\"b\",\"name\":\"Bonn Busbahnhof\",\"modes\":[\"BUS\"]},{\"type\":\"STOP\",\"id\":\"x\",\"name\":\"Wien\",\"country\":\"AT\",\"modes\":[\"REGIONAL_RAIL\"]},{\"type\":\"STOP\",\"id\":\"h\",\"name\":\"Bonn Hauptbahnhof\",\"country\":\"DE\",\"modes\":[\"REGIONAL_RAIL\"]}]");
         is(2, s.size()); is("Bonn Hbf", s.get(0).name);
+        String u = Timetable.dbLink("Köln Hbf", "Frankfurt (Main) Süd", l.get(0).plan);
+        System.out.println(u);
+        is(true, u.startsWith("https://www.bahn.de/buchung/fahrplan/suche#sts=true&so=K%C3%B6ln%20Hbf&zo=Frankfurt%20%28Main%29%20S%C3%BCd&"));
+        is(true, u.contains("&hd=2026-12-16T05:31:00&") && u.endsWith("&dltv=true"));
         System.out.println("OK");
     }
 }

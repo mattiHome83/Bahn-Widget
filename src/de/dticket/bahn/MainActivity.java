@@ -10,6 +10,7 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
 import android.text.InputType;
+import android.util.TypedValue;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
@@ -28,6 +29,7 @@ public class MainActivity extends Activity {
     private Button from, to;
     private EditText contact;
     private TextView results;
+    private LinearLayout rows;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -59,7 +61,10 @@ public class MainActivity extends Activity {
         box.addView(contact);
         button(box, id == 0 ? "Speichern und Verbindungen laden" : "Für dieses Widget speichern", new View.OnClickListener() { @Override public void onClick(View v) { save(); } });
         if (id == 0) button(box, "Widget zum Startbildschirm hinzufügen", new View.OnClickListener() { @Override public void onClick(View v) { pin(); } });
-        results = text(box, "", 16);
+        results = text(box, "", 13);
+        rows = new LinearLayout(this);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        box.addView(rows);
         TextView source = text(box, "Nur Nahverkehr: RE, RB, S- und U-Bahn, Tram, Bus. Ohne Gewähr, dass das Deutschlandticket auf jeder Fahrt gilt.\n\nDaten: Transitous, Quellen und Lizenzen ansehen", 13);
         source.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
@@ -168,6 +173,7 @@ public class MainActivity extends Activity {
             finish();
             return;
         }
+        rows.removeAllViews();
         results.setText("Verbindungen werden geladen");
         new Thread(new Runnable() {
             @Override public void run() {
@@ -178,13 +184,22 @@ public class MainActivity extends Activity {
     }
 
     private void show(String error) {
+        rows.removeAllViews();
         if (error != null) { results.setText("Abruf fehlgeschlagen: " + error); return; }
-        StringBuilder out = new StringBuilder();
-        for (Timetable.Journey j : store.coming())
-            out.append(Timetable.clock(j.plan)).append(j.cancelled ? " fällt aus" : j.delay() > 0 ? " +" + j.delay() : "").append("   ").append(j.meta()).append("   ").append(j.arrival()).append("\n");
-        if (out.length() == 0 && store.at() != 0) out.append("Keine passende Verbindung gefunden");
-        else if (out.length() > 0) out.append("Stand ").append(Timetable.clock(store.at()));
-        results.setText(out);
+        List<Timetable.Journey> list = store.coming();
+        results.setText(!list.isEmpty() ? "Stand " + Timetable.clock(store.at()) + ". Antippen öffnet die Verbindung im DB Navigator." : store.at() != 0 ? "Keine passende Verbindung gefunden" : "");
+        TypedValue touch = new TypedValue();
+        getTheme().resolveAttribute(android.R.attr.selectableItemBackground, touch, true);
+        for (final Timetable.Journey j : list) {
+            TextView t = text(rows, Timetable.clock(j.plan) + (j.cancelled ? " fällt aus" : j.delay() > 0 ? " +" + j.delay() : "") + "   " + j.meta() + "   " + j.arrival(), 16);
+            t.setTextColor(getColor(R.color.ink));
+            t.setBackgroundResource(touch.resourceId);
+            t.setPadding(0, dp(12), 0, dp(12));
+            final Uri link = Uri.parse(Timetable.dbLink(store.fromName(), store.toName(), j.plan));
+            t.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { startActivity(new Intent(MainActivity.this, OpenActivity.class).setData(link)); }
+            });
+        }
     }
 
     /** requestPinAppWidget gibt es ab Android 8. Der Aufruf geht über Reflection, weil gegen API 23 gebaut wird. */
