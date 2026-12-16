@@ -74,7 +74,7 @@ public class DetailActivity extends Activity {
             stop(l.dep, l.depDelay(), l.from, l.track);
             stop(l.arr, l.arrDelay(), l.to, l.arrTrack);
             if (i + 1 < j.legs.size()) {
-                text(j.missed(i) ? "Anschluss nach jetzigem Stand nicht erreichbar" : "Umstieg: " + j.transfer(i) + " min", 14, j.tight(i) ? R.color.bad : R.color.soft, 8);
+                text(j.missed(i) ? "Anschluss nach jetzigem Stand nicht erreichbar" : "Umstieg: " + j.transfer(i) + " min", 14, j.tight(i) ? R.color.bad : j.snug(i) ? R.color.slow : R.color.soft, 8);
             }
         }
         text("Stand " + Timetable.clock(pinned ? store.pinAt() : store.at()) + " · Daten: Transitous", 13, R.color.soft, 16);

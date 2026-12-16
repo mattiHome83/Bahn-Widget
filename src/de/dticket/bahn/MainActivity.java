@@ -198,7 +198,7 @@ public class MainActivity extends Activity {
         List<Timetable.Journey> list = store.list();
         Timetable.Journey pin = store.pinned();
         int next = Timetable.start(list, "", now);
-        results.setText("Stand " + Timetable.clock(store.at()) + ". Antippen zeigt Umstiege und Gleise, die Nadel pinnt deine Fahrt oben im Widget an.\nBalken: grün pünktlich, gelb über 5 min Verspätung, rot Umstieg unter 3 min, grau ohne Echtzeitdaten.");
+        results.setText("Stand " + Timetable.clock(store.at()) + ". Antippen zeigt Umstiege und Gleise, die Nadel pinnt deine Fahrt oben im Widget an.\nBalken: grün pünktlich, gelb Umstieg 5 bis 10 min oder über 5 min Verspätung, rot Umstieg unter 5 min, grau ohne Echtzeitdaten.");
         if (pin != null) entry(pin, "Angepinnt: " + pin.first().from + " → " + pin.last().to + "\n", R.color.accent, true, now);
         button(rows, "Früher", new View.OnClickListener() { @Override public void onClick(View v) { more(false); } });
         for (int i = Math.max(0, next - before); i < Math.min(list.size(), next + after); i++) entry(list.get(i), "", i < next ? R.color.muted : R.color.ink, false, now);

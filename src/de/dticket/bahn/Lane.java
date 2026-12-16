@@ -44,8 +44,9 @@ final class Lane {
                 p.setColor(passed);
                 canvas.drawCircle(x + slot / 2, mid, 2.5f * d, p);
             }
-            // Ein knapper Anschluss färbt das wartende Fahrzeug rot.
-            int color = l.cancelled || (!gone && i > 0 && j.tight(i - 1)) ? bad : ink;
+            // Das wartende Fahrzeug zeigt, welcher Umstieg knapp ist: rot unter 5, gelb bis 10 Minuten.
+            boolean waits = !gone && i > 0;
+            int color = l.cancelled || (waits && j.tight(i - 1)) ? bad : waits && j.snug(i - 1) ? c.getColor(R.color.slow) : ink;
             if (!gone) vehicle(canvas, p, l.mode, x + slot / 2 - d, d, color, c);
             else if (done < 1) vehicle(canvas, p, l.mode, Math.max(9 * d, Math.min(w - 9 * d, a + (z - a) * done)), d, color, c);
             x += slot + room * share[i] / sum;
@@ -59,15 +60,17 @@ final class Lane {
         p.setColor(ground);
         box(canvas, p, x - 10 * d, 0, x + 10 * d, 14 * d, 3 * d);
         if (mode.equals("SUBWAY")) {
-            // Blaues Schild mit U, wie man es an den Eingängen sucht.
-            p.setColor(color == c.getColor(R.color.bad) ? color : c.getColor(R.color.metro));
+            // Blaues Schild mit U, wie man es an den Eingängen sucht. Auf Rot und Gelb ist das U dunkel.
+            boolean plain = color == c.getColor(R.color.ink);
+            int sign = plain ? c.getColor(R.color.metro) : color, letter = plain ? color : ground;
+            p.setColor(sign);
             box(canvas, p, x - 6.5f * d, 0.5f * d, x + 6.5f * d, 13.5f * d, 2.5f * d);
-            p.setColor(c.getColor(R.color.ink));
+            p.setColor(letter);
             box(canvas, p, x - 3.6f * d, 3 * d, x + 3.6f * d, 11.2f * d, 3.4f * d);
-            p.setColor(color == c.getColor(R.color.bad) ? color : c.getColor(R.color.metro));
+            p.setColor(sign);
             box(canvas, p, x - 1.5f * d, 2 * d, x + 1.5f * d, 9.2f * d, 1.5f * d);
             canvas.drawRect(x - 4 * d, 2 * d, x + 4 * d, 3.6f * d, p);
-            p.setColor(c.getColor(R.color.ink));
+            p.setColor(letter);
             canvas.drawRect(x - 3.6f * d, 3.4f * d, x - 1.5f * d, 7.5f * d, p);
             canvas.drawRect(x + 1.5f * d, 3.4f * d, x + 3.6f * d, 7.5f * d, p);
             return;
@@ -112,7 +115,7 @@ final class Lane {
     private static void box(Canvas canvas, Paint p, float l, float t, float r, float b, float round) { canvas.drawRoundRect(new RectF(l, t, r, b), round, round, p); }
 
     static String words(Timetable.Journey j, long now) {
-        StringBuilder s = new StringBuilder(new String[] {"Ohne Echtzeitdaten", "Pünktlich", "Über 5 Minuten verspätet", j.cancelled ? "Fahrt fällt aus" : "Umstieg knapp"}[j.tone(now)]);
+        StringBuilder s = new StringBuilder(new String[] {"Ohne Echtzeitdaten", "Pünktlich", "Verspätet oder Umstieg höchstens 10 Minuten", j.cancelled ? "Fahrt fällt aus" : "Umstieg unter 5 Minuten"}[j.tone(now)]);
         s.append(j.changes == 0 ? ", ohne Umstieg" : ", Umstieg in ");
         for (int i = 0; i + 1 < j.legs.size(); i++) s.append(i > 0 ? ", " : "").append(j.legs.get(i).to);
         return s.toString();

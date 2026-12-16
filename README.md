@@ -16,7 +16,7 @@ Das Widget zeigt die nächsten drei Verbindungen. „<“ und „>“ oben recht
 
 ## Balken
 
-Ein Stück je Zug, dazwischen eine Lücke je Umstieg. Grün: höchstens 5 Minuten Verspätung. Gelb: mehr als 5 Minuten. Rot: ein Umstieg unter 3 Minuten oder ein Ausfall. Grau: keine Echtzeitdaten. Vor jedem Stück steht das Fahrzeug: Bahn, U-Bahn, Tram oder Bus. Nach der Abfahrt fährt es auf dem Balken mit. Die Position ist berechnet aus Abfahrt, Ankunft und Verspätung, nicht per GPS.
+Ein Stück je Zug, dazwischen eine Lücke je Umstieg. Grün: höchstens 5 Minuten Verspätung. Gelb: mehr als 5 Minuten oder ein Umstieg von 5 bis 10 Minuten. Rot: ein Umstieg unter 5 Minuten oder ein Ausfall. Grau: keine Echtzeitdaten. Vor jedem Stück steht das Fahrzeug: Bahn, U-Bahn, Tram oder Bus. Nach der Abfahrt fährt es auf dem Balken mit. Die Position ist berechnet aus Abfahrt, Ankunft und Verspätung, nicht per GPS.
 
 ## Verbindung anpinnen
 

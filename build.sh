@@ -11,7 +11,7 @@ export KEYSTORE_PASS
 OUT=release/BahnMitDTicket.apk; FLAVOR=()
 if [ "${1:-}" = muenchen ]; then
   OUT=release/MuenchenMitDTicket.apk
-  FLAVOR=(-S muenchen/res --auto-add-overlay --rename-manifest-package de.dticket.muenchen --version-code 3 --version-name 1.2 --replace-version)
+  FLAVOR=(-S muenchen/res --auto-add-overlay --rename-manifest-package de.dticket.muenchen --version-code 4 --version-name 1.3 --replace-version)
 fi
 rm -rf build && mkdir -p build/gen build/classes release
 aapt package -f -m -J build/gen -M AndroidManifest.xml "${FLAVOR[@]}" -S res -A assets -I "$JAR" -F build/raw.apk

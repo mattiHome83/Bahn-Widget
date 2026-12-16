@@ -118,17 +118,21 @@ final class Timetable {
         /** Umstiegszeit nach Fahrt i in ganzen Minuten, nach jetzigem Stand. */
         int transfer(int i) { return (int) Math.floor((legs.get(i + 1).depReal - legs.get(i).arrReal) / 60000.0); }
 
-        boolean tight(int i) { return transfer(i) < 3; }
+        boolean tight(int i) { return transfer(i) < 5; }
 
-        /** Der nächste noch offene Umstieg mit weniger als 3 Minuten, sonst -1. */
+        /** 5 bis 10 Minuten: machbar, aber ohne viel Reserve. */
+        boolean snug(int i) { return !tight(i) && transfer(i) <= 10; }
+
+        /** Der nächste noch offene Umstieg mit weniger als 5 Minuten, sonst -1. */
         int risk(long now) {
             for (int i = 0; i + 1 < legs.size(); i++) if (legs.get(i + 1).depReal > now && tight(i)) return i;
             return -1;
         }
 
-        /** Farbe des Balkens: BAD bei knappem Umstieg oder Ausfall, SLOW über 5 Minuten Verspätung, GOOD sonst, NONE ohne Echtzeitdaten. */
+        /** Farbe des Balkens: BAD bei Umstieg unter 5 Minuten oder Ausfall, SLOW bei Umstieg von 5 bis 10 Minuten oder über 5 Minuten Verspätung, GOOD sonst, NONE ohne Echtzeitdaten. */
         int tone(long now) {
             if (cancelled || risk(now) >= 0) return BAD;
+            for (int i = 0; i + 1 < legs.size(); i++) if (legs.get(i + 1).depReal > now && snug(i)) return SLOW;
             boolean known = false;
             int late = 0;
             for (Leg l : legs) {
@@ -417,7 +421,7 @@ final class Timetable {
         c.setConnectTimeout(8000);
         c.setReadTimeout(20000);
         // Transitous verlangt Name, Version und Kontakt in jeder Anfrage.
-        c.setRequestProperty("User-Agent", "BahnMitDTicket/1.8 (" + contact.replaceAll("[^\\x21-\\x7E]", "") + ")");
+        c.setRequestProperty("User-Agent", "BahnMitDTicket/1.9 (" + contact.replaceAll("[^\\x21-\\x7E]", "") + ")");
         c.setRequestProperty("Accept", "application/json");
         try {
             int code = c.getResponseCode();
