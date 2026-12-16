@@ -20,6 +20,11 @@ public class TimetableTest {
         is(false, Timetable.allowed(leg("HIGHSPEED_RAIL", "X", ""))); is(false, Timetable.allowed(leg("COACH", "X", ""))); is(true, Timetable.allowed(leg("BUS", "SEV", "")));
         List<Timetable.Station> s = Timetable.stations("[{\"type\":\"STOP\",\"id\":\"b\",\"name\":\"Bonn Busbahnhof\",\"modes\":[\"BUS\"]},{\"type\":\"STOP\",\"id\":\"x\",\"name\":\"Wien\",\"country\":\"AT\",\"modes\":[\"REGIONAL_RAIL\"]},{\"type\":\"STOP\",\"id\":\"h\",\"name\":\"Bonn Hauptbahnhof\",\"country\":\"DE\",\"modes\":[\"REGIONAL_RAIL\"]}]");
         is(2, s.size()); is("Bonn Hbf", s.get(0).name);
+        // Um 06:15 sind vier Fahrten weg: gezeigt werden die letzten zwei, jede einmal.
+        String all = new String(Files.readAllBytes(Paths.get("test/plan.json")), "UTF-8");
+        List<Timetable.Journey> e = Timetable.earlier(Timetable.time("2026-12-16T05:15:00Z"), "", all, all, "kaputt");
+        is(2, e.size()); is("05:51", Timetable.clock(e.get(0).plan)); is("05:59", Timetable.clock(e.get(1).plan));
+        is(0, Timetable.earlier(Timetable.time("2026-12-16T04:20:00Z"), all).size()); is(0, Timetable.earlier(Timetable.time("2026-12-16T12:00:00Z"), all).size());
         DbStations db = new DbStations(Files.newInputStream(Paths.get("assets/stations.txt")));
         is("8000207", db.find("Köln Hauptbahnhof", 50.9432, 6.9586).id); is("8000085", db.find("Düsseldorf Hbf", 51.2201, 6.7929).id);
         is("", db.find("Nirgendwo", 54.9, 3.0).id);

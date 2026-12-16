@@ -35,7 +35,7 @@ final class Store {
 
     void route(String fromId, String fromName, String toId, String toName) {
         p.edit().putString(id + ".fromId", fromId).putString(id + ".fromName", fromName).putString(id + ".toId", toId).putString(id + ".toName", toName)
-                .remove(id + ".data").remove(id + ".at").remove(id + ".failed").commit();
+                .remove(id + ".data").remove(id + ".past").remove(id + ".pastUntil").remove(id + ".at").remove(id + ".failed").commit();
     }
 
     void swap() { route(toId(), toName(), fromId(), fromName()); }
@@ -45,11 +45,19 @@ final class Store {
         if (!ready()) return "Bitte Strecke und Kontakt eintragen";
         String from = fromId(), to = toId();
         try {
-            String data = Timetable.plan(from, to, contact());
+            String data = Timetable.plan(from, to, "", contact());
             Timetable.journeys(data);
+            // Frühere Fahrten braucht es nur, solange keine angepinnt ist. Scheitert der zweite Abruf, gelten die bekannten weiter.
+            String before = "";
+            String cursor = new JSONObject(data).optString("previousPageCursor");
+            if (pinned() == null && !cursor.isEmpty())
+                try { before = Timetable.plan(from, to, cursor, contact()); } catch (IOException ignored) { }
+            JSONArray kept = new JSONArray();
+            for (Timetable.Journey j : Timetable.earlier(System.currentTimeMillis(), before, s("data"), s("past"))) kept.put(j.raw);
+            String past = new JSONObject().put("itineraries", kept).toString();
             // Wurde die Strecke inzwischen geändert, gehört die Antwort nicht mehr dazu.
             if (from.equals(fromId()) && to.equals(toId()))
-                p.edit().putString(id + ".data", data).putLong(id + ".at", System.currentTimeMillis()).putBoolean(id + ".failed", false).commit();
+                p.edit().putString(id + ".data", data).putString(id + ".past", past).putLong(id + ".at", System.currentTimeMillis()).putBoolean(id + ".failed", false).commit();
             return null;
         } catch (Exception e) {
             p.edit().putBoolean(id + ".failed", true).commit();
@@ -105,13 +113,25 @@ final class Store {
         e.commit();
     }
 
+    /** Die letzten zwei Abfahrten. */
+    List<Timetable.Journey> earlier() { return Timetable.earlier(System.currentTimeMillis(), s("data"), s("past")); }
+
+    /** Im niedrigen Widget blendet der Uhr-Knopf die früheren Fahrten für fünf Minuten ein. */
+    boolean showPast() { return p.getLong(id + ".pastUntil", 0) > System.currentTimeMillis(); }
+    long pastUntil() { return p.getLong(id + ".pastUntil", 0); }
+    void showPast(boolean on) { p.edit().putLong(id + ".pastUntil", on ? System.currentTimeMillis() + 5 * 60000 : 0).commit(); }
+
+    /** Nach der Ankunft würde sich die Fahrt gleich wieder lösen. */
+    static boolean canPin(Timetable.Journey j) { return j.arrReal + 15 * 60000 > System.currentTimeMillis(); }
+
     /** Die Fahrt zu einem Schlüssel, auch wenn sie schon abgefahren ist, sonst null. */
     Timetable.Journey find(String key) {
         Timetable.Journey pin = pinned();
         if (pin != null && pin.key().equals(key)) return pin;
-        try {
-            for (Timetable.Journey j : Timetable.journeys(s("data"))) if (j.key().equals(key)) return j;
-        } catch (JSONException ignored) { }
+        for (String json : new String[] {s("data"), s("past")})
+            try {
+                if (!json.isEmpty()) for (Timetable.Journey j : Timetable.journeys(json)) if (j.key().equals(key)) return j;
+            } catch (JSONException ignored) { }
         return null;
     }
 

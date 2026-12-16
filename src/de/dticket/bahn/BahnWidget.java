@@ -15,7 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class BahnWidget extends AppWidgetProvider {
-    private static final String REFRESH = "de.dticket.bahn.REFRESH", SWAP = "de.dticket.bahn.SWAP", DRAW = "de.dticket.bahn.DRAW", PIN = "de.dticket.bahn.PIN";
+    private static final String REFRESH = "de.dticket.bahn.REFRESH", SWAP = "de.dticket.bahn.SWAP", DRAW = "de.dticket.bahn.DRAW", PIN = "de.dticket.bahn.PIN", PAST = "de.dticket.bahn.PAST";
 
     @Override public void onReceive(final Context c, final Intent i) {
         final String action = i.getAction();
@@ -23,11 +23,15 @@ public class BahnWidget extends AppWidgetProvider {
         if (DRAW.equals(action)) {
             Store s = new Store(c, id);
             if (s.pinned() != null && System.currentTimeMillis() - s.pinAt() > 4 * 60000) pinAndDraw(c); else drawAll(c);
+        } else if (PAST.equals(action)) {
+            Store s = new Store(c, id);
+            s.showPast(!s.showPast());
+            draw(c, id, false);
         } else if (PIN.equals(action)) {
             Store s = new Store(c, id);
             Timetable.Journey j = s.find(i.getStringExtra("key"));
             if (j == null) return;
-            if (s.isPinned(j)) { s.unpin(); drawAll(c); } else { s.pin(j); drawAll(c); pinAndDraw(c); }
+            if (s.isPinned(j)) { s.unpin(); drawAll(c); } else { s.pin(j); s.showPast(false); drawAll(c); pinAndDraw(c); }
         } else if ((REFRESH.equals(action) || SWAP.equals(action)) && id != 0) {
             if (SWAP.equals(action)) new Store(c, id).swap();
             load(c, new int[] {id});
@@ -85,12 +89,22 @@ public class BahnWidget extends AppWidgetProvider {
         List<Timetable.Journey> list = new ArrayList<Timetable.Journey>();
         if (pin != null) list.add(pin);
         for (Timetable.Journey j : s.coming()) if (pin == null || !pin.key().equals(j.key())) list.add(j);
-        // Unter 202 dp Höhe passt die große Anzeige nicht über zwei weitere Zeilen: dann drei gleich hohe Zeilen.
-        boolean compact = high < 202 && !list.isEmpty();
+        // Frühere Fahrten stehen vor der nächsten, bis eine angepinnt ist.
+        List<Timetable.Journey> past = pin == null ? s.earlier() : new ArrayList<Timetable.Journey>();
+        // Ab 258 dp Höhe passt alles unter die große Anzeige, ab 200 dp fünf gleich hohe Zeilen. Darunter blendet der Uhr-Knopf die früheren ein.
+        boolean button = high < 200 && !past.isEmpty(), shown = !past.isEmpty() && (!button || s.showPast());
+        // Die große Anzeige braucht 202 dp, mit zwei früheren Fahrten darüber 258.
+        boolean compact = (high < (past.isEmpty() ? 202 : 258) && !list.isEmpty()) || (list.isEmpty() && shown && high < 200);
         v.setViewVisibility(R.id.next, compact ? View.GONE : View.VISIBLE);
         v.setViewVisibility(R.id.foot, high < 150 && !list.isEmpty() && !s.failed() ? View.GONE : View.VISIBLE);
         v.setTextViewText(R.id.route, s.fromId().isEmpty() ? "Bahn mit D-Ticket" : s.fromName() + "\n→ " + s.toName());
         v.removeAllViews(R.id.rows);
+        v.removeAllViews(R.id.past);
+        v.setViewVisibility(R.id.earlier, button ? View.VISIBLE : View.GONE);
+        v.setInt(R.id.earlier, "setColorFilter", c.getColor(shown ? R.color.accent : R.color.ink));
+        v.setContentDescription(R.id.earlier, shown ? "Frühere Verbindungen ausblenden" : "Frühere Verbindungen zeigen");
+        v.setOnClickPendingIntent(R.id.earlier, tap(c, PAST, id));
+        if (shown) for (Timetable.Journey j : past) v.addView(compact ? R.id.rows : R.id.past, row(c, id, j, false, true, compact, wide, now));
         PendingIntent edit = screen(c, new Intent(c, MainActivity.class).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id).setData(Uri.parse("bahn:" + id)));
         if (list.isEmpty()) {
             boolean ready = s.ready();
@@ -102,7 +116,7 @@ public class BahnWidget extends AppWidgetProvider {
             v.setOnClickPendingIntent(R.id.next, edit);
         } else {
             // Immer mindestens drei Fahrten, bei mehr Höhe weitere: 146 für Kopf, oberste Fahrt, Linie, Fußzeile und Rand, 28 je Zeile.
-            int end = Math.min(list.size(), compact ? 3 : 1 + Math.max(2, Math.min(8, (high - 146) / 28)));
+            int end = Math.min(list.size(), compact ? (button && shown ? 1 : 3) : 1 + Math.max(2, Math.min(8, (high - 146 - 28 * (shown ? past.size() : 0)) / 28)));
             for (int i = 0; i < end; i++) {
                 Timetable.Journey j = list.get(i);
                 boolean mine = j == pin;
@@ -111,9 +125,9 @@ public class BahnWidget extends AppWidgetProvider {
                     v.setOnClickPendingIntent(R.id.next, detail(c, id, j));
                     v.setOnClickPendingIntent(R.id.pin, pin(c, id, j));
                 } else {
-                    v.addView(R.id.rows, row(c, id, j, mine, compact, wide, now));
+                    v.addView(R.id.rows, row(c, id, j, mine, false, compact, wide, now));
                 }
-                if (i == 0 && high >= 120) {
+                if (i == 0 && high >= 120 && !(button && shown)) {
                     RemoteViews lane = new RemoteViews(c.getPackageName(), R.layout.lane);
                     lane.setImageViewBitmap(R.id.lane, Lane.draw(c, j, Math.min(500, wide - 24), now));
                     lane.setContentDescription(R.id.lane, Lane.words(j));
@@ -123,6 +137,7 @@ public class BahnWidget extends AppWidgetProvider {
             // Zur nächsten Abfahrt oder Ankunft neu zeichnen. Eine angepinnte Fahrt holt etwa alle 5 Minuten neue Verspätungen.
             // Der Wecker weckt das Handy nicht auf, er holt den Abruf beim nächsten Einschalten nach.
             long next = pin == null ? list.get(0).real + 31000 : pin.step(now).done ? now + 5 * 60000 : Math.min(now + 5 * 60000, Math.max(now + 60000, pin.step(now).real + 31000));
+            if (button && shown) next = Math.min(next, s.pastUntil() + 1000);
             c.getSystemService(AlarmManager.class).set(AlarmManager.RTC, next, tap(c, DRAW, id));
         }
         long at = pin != null ? Math.min(s.pinAt(), s.at() == 0 ? s.pinAt() : s.at()) : s.at();
@@ -147,17 +162,20 @@ public class BahnWidget extends AppWidgetProvider {
         mark(c, v, R.id.pin, mine);
     }
 
-    private static RemoteViews row(Context c, int id, Timetable.Journey j, boolean mine, boolean fit, int wide, long now) {
+    private static RemoteViews row(Context c, int id, Timetable.Journey j, boolean mine, boolean gone, boolean fit, int wide, long now) {
         RemoteViews r = new RemoteViews(c.getPackageName(), fit ? R.layout.row_fit : R.layout.row);
-        Timetable.Step s = j.step(now);
+        // Frühere Fahrten zeigen ihre Abfahrt, daran erkennt man den eigenen Zug.
+        Timetable.Step s = j.step(gone ? j.real : now);
         Timetable.Leg lost = mine ? j.lost(now) : null;
         r.setTextViewText(R.id.r_time, Timetable.clock(s.plan));
         r.setTextViewText(R.id.r_delay, s.cancelled ? "entfällt" : s.delay() > 0 ? "+" + s.delay() : "");
         r.setTextViewText(R.id.r_meta, lost != null ? "Anschluss " + lost.line + " weg" : s.text);
-        r.setTextColor(R.id.r_meta, c.getColor(lost != null ? R.color.late : R.color.soft));
+        r.setTextColor(R.id.r_meta, c.getColor(lost != null ? R.color.late : gone ? R.color.muted : R.color.soft));
+        r.setTextColor(R.id.r_time, c.getColor(gone ? R.color.muted : R.color.ink));
         r.setTextViewText(R.id.r_arrival, "an " + Timetable.clock(j.arrPlan));
         r.setViewVisibility(R.id.r_arrival, wide < 300 || (mine && now > j.real) ? View.GONE : View.VISIBLE);
         mark(c, r, R.id.r_pin, mine);
+        if (!Store.canPin(j)) r.setViewVisibility(R.id.r_pin, View.INVISIBLE);
         r.setOnClickPendingIntent(R.id.row, detail(c, id, j));
         r.setOnClickPendingIntent(R.id.r_pin, pin(c, id, j));
         return r;

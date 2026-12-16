@@ -12,6 +12,8 @@ Das Widget zeigt in jeder Größe mindestens die nächsten drei Verbindungen, h�
 
 ## Verbindung anpinnen
 
+Solange nichts angepinnt ist, zeigt das Widget auch die letzten zwei Abfahrten, damit sich der Zug anpinnen lässt, in dem man schon sitzt. Im niedrigen Widget blendet der Uhr-Knopf sie für fünf Minuten ein.
+
 Die Nadel an einer Verbindung hält sie oben im Widget fest. Dort steht immer der nächste Schritt der Reise: Abfahrt, Ankunft zum Umsteigen, Weiterfahrt. Die Linie darunter ist an jedem Umstieg unterbrochen, Gefahrenes wird grau. Ist ein Anschluss nach jetzigem Stand weg, wird sein Punkt rot. Es lässt sich eine Fahrt anpinnen, sie gilt für alle Widgets und löst sich 15 Minuten nach der Ankunft.
 
 ## Details und DB Navigator

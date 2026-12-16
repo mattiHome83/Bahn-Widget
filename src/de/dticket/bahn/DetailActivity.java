@@ -80,7 +80,7 @@ public class DetailActivity extends Activity {
             }
         }
         text("Stand " + Timetable.clock(pinned ? store.pinAt() : store.at()) + " · Daten: Transitous", 13, R.color.soft, 16);
-        button(pinned ? "Anpinnen aufheben" : "Anpinnen: bleibt oben im Widget", new View.OnClickListener() {
+        if (Store.canPin(j)) button(pinned ? "Anpinnen aufheben" : "Anpinnen: bleibt oben im Widget", new View.OnClickListener() {
             @Override public void onClick(View v) {
                 if (pinned) store.unpin(); else store.pin(j);
                 BahnWidget.drawAll(DetailActivity.this);

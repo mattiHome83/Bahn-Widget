@@ -14,8 +14,10 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.TimeZone;
 import java.util.regex.Pattern;
@@ -139,9 +141,10 @@ final class Timetable {
         return stations(get("v1/geocode?type=STOP&language=de&text=" + enc(text), contact));
     }
 
-    static String plan(String from, String to, String contact) throws IOException {
+    /** cursor leer: ab jetzt. Sonst die Seite davor, dann bleiben alle anderen Angaben gleich. */
+    static String plan(String from, String to, String cursor, String contact) throws IOException {
         return get("v6/plan?fromPlace=" + enc(from) + "&toPlace=" + enc(to) + "&transitModes=" + MODES
-                + "&numItineraries=12&maxItineraries=14&detailedLegs=false&language=de", contact);
+                + "&numItineraries=12&maxItineraries=14&detailedLegs=false&language=de" + (cursor.isEmpty() ? "" : "&pageCursor=" + enc(cursor)), contact);
     }
 
     static List<Station> stations(String json) throws JSONException {
@@ -162,6 +165,27 @@ final class Timetable {
         return rail;
     }
 
+    /** Die letzten zwei Abfahrten der vergangenen drei Stunden, die ältere zuerst. Doppelte zählen einmal, der zuerst genannte Stand gilt. */
+    static List<Journey> earlier(long now, String... answers) {
+        Map<String, Journey> all = new LinkedHashMap<String, Journey>();
+        for (String json : answers) {
+            if (json.isEmpty()) continue;
+            try {
+                for (Journey j : journeys(json))
+                    if (j.real + 30000 <= now && j.real > now - 3 * 3600000L && !all.containsKey(j.key())) all.put(j.key(), j);
+            } catch (JSONException ignored) { }
+        }
+        List<Journey> out = new ArrayList<Journey>(all.values());
+        sort(out);
+        return new ArrayList<Journey>(out.subList(Math.max(0, out.size() - 2), out.size()));
+    }
+
+    private static void sort(List<Journey> list) {
+        Collections.sort(list, new Comparator<Journey>() {
+            @Override public int compare(Journey a, Journey b) { return Long.compare(a.real, b.real); }
+        });
+    }
+
     static List<Journey> journeys(String json) throws JSONException {
         JSONArray list = new JSONObject(json).getJSONArray("itineraries");
         List<Journey> out = new ArrayList<Journey>();
@@ -169,9 +193,7 @@ final class Timetable {
             Journey j = journey(list.getJSONObject(i));
             if (j != null) out.add(j);
         }
-        Collections.sort(out, new Comparator<Journey>() {
-            @Override public int compare(Journey a, Journey b) { return Long.compare(a.real, b.real); }
-        });
+        sort(out);
         return out;
     }
 
@@ -268,7 +290,7 @@ final class Timetable {
         c.setConnectTimeout(8000);
         c.setReadTimeout(20000);
         // Transitous verlangt Name, Version und Kontakt in jeder Anfrage.
-        c.setRequestProperty("User-Agent", "BahnMitDTicket/1.3 (" + contact.replaceAll("[^\\x21-\\x7E]", "") + ")");
+        c.setRequestProperty("User-Agent", "BahnMitDTicket/1.4 (" + contact.replaceAll("[^\\x21-\\x7E]", "") + ")");
         c.setRequestProperty("Accept", "application/json");
         try {
             int code = c.getResponseCode();

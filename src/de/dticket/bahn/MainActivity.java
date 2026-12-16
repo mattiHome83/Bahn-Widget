@@ -189,10 +189,11 @@ public class MainActivity extends Activity {
         Timetable.Journey pin = store.pinned();
         results.setText(!list.isEmpty() ? "Stand " + Timetable.clock(store.at()) + ". Antippen zeigt Umstiege und Gleise, dort kannst du auch anpinnen." : store.at() != 0 ? "Keine passende Verbindung gefunden" : "");
         if (pin != null) entry(pin, "Angepinnt: " + pin.first().from + " → " + pin.last().to + "\n");
+        for (Timetable.Journey j : store.earlier()) if (pin == null || !pin.key().equals(j.key())) entry(j, "Schon abgefahren\n").setTextColor(getColor(R.color.muted));
         for (Timetable.Journey j : list) if (pin == null || !pin.key().equals(j.key())) entry(j, "");
     }
 
-    private void entry(final Timetable.Journey j, String before) {
+    private TextView entry(final Timetable.Journey j, String before) {
         TypedValue touch = new TypedValue();
         getTheme().resolveAttribute(android.R.attr.selectableItemBackground, touch, true);
         TextView t = text(rows, before + Timetable.clock(j.plan) + (j.cancelled ? " fällt aus" : j.delay() > 0 ? " +" + j.delay() : "") + "   " + j.meta() + "   " + j.arrival(), 16);
@@ -202,6 +203,7 @@ public class MainActivity extends Activity {
         t.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { startActivity(DetailActivity.intent(MainActivity.this, id, j)); }
         });
+        return t;
     }
 
     @Override protected void onResume() {
