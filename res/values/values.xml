@@ -5,6 +5,7 @@
     <color name="ink">#FFFFFF</color>
     <color name="soft">#C3C4C5</color>
     <color name="accent">#FFC24D</color>
+    <color name="passed">#77787C</color>
     <color name="late">#FFB3A1</color>
     <style name="App" parent="android:Theme.Material">
         <item name="android:windowBackground">@color/ground</item>

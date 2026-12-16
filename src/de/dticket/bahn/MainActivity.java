@@ -65,7 +65,7 @@ public class MainActivity extends Activity {
         rows = new LinearLayout(this);
         rows.setOrientation(LinearLayout.VERTICAL);
         box.addView(rows);
-        TextView source = text(box, "Nur Nahverkehr: RE, RB, S- und U-Bahn, Tram, Bus. Ohne Gewähr, dass das Deutschlandticket auf jeder Fahrt gilt.\n\nDaten: Transitous, Quellen und Lizenzen ansehen", 13);
+        TextView source = text(box, "Nur Nahverkehr: RE, RB, S- und U-Bahn, Tram, Bus. Ohne Gewähr, dass das Deutschlandticket auf jeder Fahrt gilt.\n\nFahrplan: Transitous, Quellen und Lizenzen ansehen. Bahnhofsnummern: DB InfraGO, CC BY 4.0", 13);
         source.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://transitous.org/sources/"))); } catch (RuntimeException e) { toast("Kein Browser gefunden"); }
@@ -75,7 +75,6 @@ public class MainActivity extends Activity {
         scroll.addView(box);
         setContentView(scroll);
         label();
-        show(null);
     }
 
     private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
@@ -187,19 +186,27 @@ public class MainActivity extends Activity {
         rows.removeAllViews();
         if (error != null) { results.setText("Abruf fehlgeschlagen: " + error); return; }
         List<Timetable.Journey> list = store.coming();
-        results.setText(!list.isEmpty() ? "Stand " + Timetable.clock(store.at()) + ". Antippen öffnet die Verbindung im DB Navigator." : store.at() != 0 ? "Keine passende Verbindung gefunden" : "");
+        Timetable.Journey pin = store.pinned();
+        results.setText(!list.isEmpty() ? "Stand " + Timetable.clock(store.at()) + ". Antippen zeigt Umstiege und Gleise, dort kannst du auch anpinnen." : store.at() != 0 ? "Keine passende Verbindung gefunden" : "");
+        if (pin != null) entry(pin, "Angepinnt: " + pin.first().from + " → " + pin.last().to + "\n");
+        for (Timetable.Journey j : list) if (pin == null || !pin.key().equals(j.key())) entry(j, "");
+    }
+
+    private void entry(final Timetable.Journey j, String before) {
         TypedValue touch = new TypedValue();
         getTheme().resolveAttribute(android.R.attr.selectableItemBackground, touch, true);
-        for (final Timetable.Journey j : list) {
-            TextView t = text(rows, Timetable.clock(j.plan) + (j.cancelled ? " fällt aus" : j.delay() > 0 ? " +" + j.delay() : "") + "   " + j.meta() + "   " + j.arrival(), 16);
-            t.setTextColor(getColor(R.color.ink));
-            t.setBackgroundResource(touch.resourceId);
-            t.setPadding(0, dp(12), 0, dp(12));
-            final Uri link = Uri.parse(Timetable.dbLink(store.fromName(), store.toName(), j.plan));
-            t.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View v) { startActivity(new Intent(MainActivity.this, OpenActivity.class).setData(link)); }
-            });
-        }
+        TextView t = text(rows, before + Timetable.clock(j.plan) + (j.cancelled ? " fällt aus" : j.delay() > 0 ? " +" + j.delay() : "") + "   " + j.meta() + "   " + j.arrival(), 16);
+        t.setTextColor(getColor(before.isEmpty() ? R.color.ink : R.color.accent));
+        t.setBackgroundResource(touch.resourceId);
+        t.setPadding(0, dp(12), 0, dp(12));
+        t.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { startActivity(DetailActivity.intent(MainActivity.this, id, j)); }
+        });
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        show(null);
     }
 
     /** requestPinAppWidget gibt es ab Android 8. Der Aufruf geht über Reflection, weil gegen API 23 gebaut wird. */

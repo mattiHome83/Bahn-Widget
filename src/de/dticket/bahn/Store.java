@@ -2,10 +2,13 @@ package de.dticket.bahn;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import org.json.JSONArray;
 import org.json.JSONException;
+import org.json.JSONObject;
 
 /** Strecke und letzter Fahrplan je Widget. Die Nummer 0 ist die Strecke der App, sie gilt auch für neue Widgets. */
 final class Store {
@@ -52,6 +55,64 @@ final class Store {
             p.edit().putBoolean(id + ".failed", true).commit();
             return e.getMessage() == null ? "Keine Verbindung zum Server" : e.getMessage();
         }
+    }
+
+    /** Die angepinnte Fahrt gilt für die App und alle Widgets. Eine Viertelstunde nach der Ankunft löst sie sich von selbst. */
+    Timetable.Journey pinned() {
+        String raw = p.getString("pin", "");
+        if (raw.isEmpty()) return null;
+        try {
+            Timetable.Journey j = Timetable.journey(new JSONObject(raw));
+            if (j != null && j.arrReal + 15 * 60000 > System.currentTimeMillis()) return j;
+        } catch (JSONException ignored) { }
+        unpin();
+        return null;
+    }
+
+    long pinAt() { return p.getLong("pinAt", 0); }
+    void pin(Timetable.Journey j) { p.edit().putString("pin", j.raw.toString()).putLong("pinAt", at()).commit(); }
+    void unpin() { p.edit().remove("pin").remove("pinAt").commit(); }
+
+    boolean isPinned(Timetable.Journey j) {
+        Timetable.Journey pin = pinned();
+        return pin != null && pin.key().equals(j.key());
+    }
+
+    /** Holt den Stand jedes Zugs der angepinnten Fahrt, der noch nicht am Ziel ist. Es bleiben immer die gewählten Züge. */
+    void refreshPin() {
+        Timetable.Journey j = pinned();
+        if (j == null || contact().isEmpty()) return;
+        boolean fresh = true;
+        try {
+            JSONArray legs = j.raw.getJSONArray("legs");
+            for (int i = 0; i < legs.length(); i++) {
+                JSONObject leg = legs.getJSONObject(i);
+                String trip = leg.optString("tripId");
+                if (trip.isEmpty() || Timetable.time(leg.getString("endTime")) + 5 * 60000 < System.currentTimeMillis()) continue;
+                try {
+                    fresh &= Timetable.merge(leg, new JSONObject(Timetable.trip(trip, contact())));
+                } catch (IOException e) {
+                    fresh = false;
+                }
+            }
+        } catch (JSONException e) {
+            fresh = false;
+        }
+        // Inzwischen gelöst oder eine andere Fahrt angepinnt: nichts überschreiben.
+        if (!isPinned(j)) return;
+        SharedPreferences.Editor e = p.edit().putString("pin", j.raw.toString());
+        if (fresh) e.putLong("pinAt", System.currentTimeMillis());
+        e.commit();
+    }
+
+    /** Die Fahrt zu einem Schlüssel, auch wenn sie schon abgefahren ist, sonst null. */
+    Timetable.Journey find(String key) {
+        Timetable.Journey pin = pinned();
+        if (pin != null && pin.key().equals(key)) return pin;
+        try {
+            for (Timetable.Journey j : Timetable.journeys(s("data"))) if (j.key().equals(key)) return j;
+        } catch (JSONException ignored) { }
+        return null;
     }
 
     /** Alle Fahrten, die noch nicht abgefahren sind. */

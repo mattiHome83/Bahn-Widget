@@ -8,7 +8,7 @@ JAR=/usr/lib/android-sdk/platforms/android-23/android.jar
 : "${KEYSTORE:?KEYSTORE fehlt}" "${KEYSTORE_PASS:?KEYSTORE_PASS fehlt}"
 export KEYSTORE_PASS
 rm -rf build && mkdir -p build/gen build/classes release
-aapt package -f -m -J build/gen -M AndroidManifest.xml -S res -I "$JAR" -F build/raw.apk
+aapt package -f -m -J build/gen -M AndroidManifest.xml -S res -A assets -I "$JAR" -F build/raw.apk
 javac -nowarn -encoding UTF-8 -source 8 -target 8 -bootclasspath "$JAR" -d build/classes $(find src build/gen -name '*.java')
 dalvik-exchange --dex --min-sdk-version=26 --output=build/classes.dex build/classes
 (cd build && aapt add raw.apk classes.dex >/dev/null)

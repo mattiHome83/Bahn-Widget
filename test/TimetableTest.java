@@ -20,10 +20,28 @@ public class TimetableTest {
         is(false, Timetable.allowed(leg("HIGHSPEED_RAIL", "X", ""))); is(false, Timetable.allowed(leg("COACH", "X", ""))); is(true, Timetable.allowed(leg("BUS", "SEV", "")));
         List<Timetable.Station> s = Timetable.stations("[{\"type\":\"STOP\",\"id\":\"b\",\"name\":\"Bonn Busbahnhof\",\"modes\":[\"BUS\"]},{\"type\":\"STOP\",\"id\":\"x\",\"name\":\"Wien\",\"country\":\"AT\",\"modes\":[\"REGIONAL_RAIL\"]},{\"type\":\"STOP\",\"id\":\"h\",\"name\":\"Bonn Hauptbahnhof\",\"country\":\"DE\",\"modes\":[\"REGIONAL_RAIL\"]}]");
         is(2, s.size()); is("Bonn Hbf", s.get(0).name);
-        String u = Timetable.dbLink("Köln Hbf", "Frankfurt (Main) Süd", l.get(0).plan);
+        DbStations db = new DbStations(Files.newInputStream(Paths.get("assets/stations.txt")));
+        is("8000207", db.find("Köln Hauptbahnhof", 50.9432, 6.9586).id); is("8000085", db.find("Düsseldorf Hbf", 51.2201, 6.7929).id);
+        is("", db.find("Nirgendwo", 54.9, 3.0).id);
+        // Reise mit Umstieg: S11 bis Neuss, weiter mit S8.
+        Timetable.Journey j = l.get(2);
+        j.raw.getJSONArray("legs").getJSONObject(0).getJSONObject("from").put("lat", 50.9432).put("lon", 6.9586);
+        j.raw.getJSONArray("legs").getJSONObject(2).getJSONObject("to").put("lat", 51.2201).put("lon", 6.7929);
+        j = Timetable.journey(j.raw);
+        String u = Timetable.dbLink(db, j), key = j.key();
         System.out.println(u);
-        is(true, u.startsWith("https://www.bahn.de/buchung/fahrplan/suche#sts=true&so=K%C3%B6ln%20Hbf&zo=Frankfurt%20%28Main%29%20S%C3%BCd&"));
-        is(true, u.contains("&hd=2026-12-16T05:31:00&") && u.endsWith("&dltv=true"));
+        is(true, u.contains("&soid=A%3D1%40O%3DK%C3%B6ln%20Hbf%40X%3D6958729%40Y%3D50943030%40U%3D80%40L%3D8000207%40B%3D1%40&zoid=") && u.contains("&soei=8000207&zoei=8000085&hd=2026-12-16T05:51:00&"));
+        long min = 60000, start = Timetable.time("2026-12-16T04:51:00Z");
+        is("S11 · Gl. 10 · 1× um", j.step(start - min).text); is(3, j.step(start).delay());
+        is("an Neuss Hbf · dann S8 · Gl. 5", j.step(start + 10 * min).text); is(2, j.step(start + 10 * min).delay());
+        is("ab Neuss Hbf · S8 · Gl. 5", j.step(start + 30 * min).text);
+        is("an Düsseldorf Hbf", j.step(start + 40 * min).text); is(true, j.step(start + 60 * min).done); is(null == j.lost(start), true);
+        // Neuer Stand der S11: 14 Minuten später in Neuss, anderes Gleis in Köln. Der Anschluss 06:28 ist weg.
+        JSONObject trip = new JSONObject("{\"legs\":[{\"realTime\":true,\"from\":{\"name\":\"Bergisch Gladbach\",\"scheduledDeparture\":\"2026-12-16T04:20:00Z\",\"departure\":\"2026-12-16T04:20:00Z\"},\"intermediateStops\":[{\"name\":\"Köln Hbf\",\"track\":\"11\",\"scheduledArrival\":\"2026-12-16T04:50:00Z\",\"arrival\":\"2026-12-16T04:58:00Z\",\"scheduledDeparture\":\"2026-12-16T04:51:00Z\",\"departure\":\"2026-12-16T05:00:00Z\"},{\"name\":\"Neuss Hbf\",\"scheduledArrival\":\"2026-12-16T05:17:00Z\",\"arrival\":\"2026-12-16T05:31:00Z\"}],\"to\":{\"name\":\"Düsseldorf Flughafen\",\"scheduledArrival\":\"2026-12-16T05:50:00Z\",\"arrival\":\"2026-12-16T05:50:00Z\"}}]}");
+        is(true, Timetable.merge(j.raw.getJSONArray("legs").getJSONObject(0), trip));
+        j = Timetable.journey(new JSONObject(j.raw.toString()));
+        is(key, j.key()); is(9, j.delay()); is("11", j.first().track); is(14, j.first().arrDelay()); is("S8", j.lost(start).line); is(true, j.missed(0));
+        is(false, Timetable.merge(j.raw.getJSONArray("legs").getJSONObject(2), trip));
         System.out.println("OK");
     }
 }

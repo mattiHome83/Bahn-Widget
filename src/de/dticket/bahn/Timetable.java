@@ -39,16 +39,78 @@ final class Timetable {
         Station(String id, String name, String area, boolean rail) { this.id = id; this.name = name; this.area = area; this.rail = rail; }
     }
 
+    /** Eine Fahrt ohne Umstieg. */
+    static final class Leg {
+        long dep, depReal, arr, arrReal;
+        String line, from, to, track, arrTrack, tripId;
+        boolean live, cancelled;
+        int depDelay() { return delay(dep, depReal); }
+        int arrDelay() { return delay(arr, arrReal); }
+        String lineTrack() { return line + (track.isEmpty() ? "" : " · Gl. " + track); }
+    }
+
+    /** Was als Nächstes ansteht: Abfahrt, Ankunft zum Umsteigen oder Ankunft am Ziel. */
+    static final class Step {
+        long plan, real;
+        String text;
+        boolean live, cancelled, done;
+        int delay() { return Timetable.delay(plan, real); }
+    }
+
     static final class Journey {
+        final List<Leg> legs = new ArrayList<Leg>();
+        JSONObject raw;
         long plan, real, arrPlan, arrReal;
         int changes;
         boolean live, cancelled;
-        String line, track;
-        int delay() { return (int) Math.max(0, Math.round((real - plan) / 60000.0)); }
-        int arrDelay() { return (int) Math.max(0, Math.round((arrReal - arrPlan) / 60000.0)); }
-        String meta() { return line + (track.isEmpty() ? "" : " · Gl. " + track) + (changes > 0 ? " · " + changes + "× um" : ""); }
+        double fromLat, fromLon, toLat, toLon;
+
+        int delay() { return Timetable.delay(plan, real); }
+        int arrDelay() { return Timetable.delay(arrPlan, arrReal); }
+        Leg first() { return legs.get(0); }
+        Leg last() { return legs.get(legs.size() - 1); }
+        String meta() { return first().lineTrack() + (changes > 0 ? " · " + changes + "× um" : ""); }
         String arrival() { return "an " + clock(arrPlan) + (arrDelay() > 0 ? " +" + arrDelay() : ""); }
+
+        /** Bleibt bei neuen Verspätungen gleich, denn nur Planzeiten und Linien gehen ein. */
+        String key() {
+            StringBuilder k = new StringBuilder();
+            for (Leg l : legs) k.append(l.line).append('@').append(l.dep / 60000).append(';');
+            return k.toString();
+        }
+
+        /** Nach heutigem Stand fährt der Anschluss nach Fahrt i vor der Ankunft ab. */
+        boolean missed(int i) { return i + 1 < legs.size() && legs.get(i).arrReal > legs.get(i + 1).depReal; }
+
+        /** Der nächste noch offene Anschluss, der nicht zu schaffen ist, sonst null. */
+        Leg lost(long now) {
+            for (int i = 0; i + 1 < legs.size(); i++) if (legs.get(i + 1).depReal > now && missed(i)) return legs.get(i + 1);
+            return null;
+        }
+
+        Step step(long now) {
+            Step s = new Step();
+            for (int i = 0; i < legs.size(); i++) {
+                Leg l = legs.get(i);
+                s.live = l.live;
+                s.cancelled = l.cancelled;
+                if (now < l.depReal + 30000) {
+                    s.plan = l.dep; s.real = l.depReal;
+                    s.text = i == 0 ? meta() : "ab " + l.from + " · " + l.lineTrack();
+                    return s;
+                }
+                if (now < l.arrReal) {
+                    s.plan = l.arr; s.real = l.arrReal;
+                    s.text = "an " + l.to + (i + 1 < legs.size() ? " · dann " + legs.get(i + 1).lineTrack() : l.arrTrack.isEmpty() ? "" : " · Gl. " + l.arrTrack);
+                    return s;
+                }
+            }
+            s.plan = arrPlan; s.real = arrReal; s.text = "Angekommen in " + last().to; s.done = true;
+            return s;
+        }
     }
+
+    static int delay(long plan, long real) { return (int) Math.max(0, Math.round((real - plan) / 60000.0)); }
 
     static String clock(long ms) {
         SimpleDateFormat f = new SimpleDateFormat("HH:mm", Locale.GERMANY);
@@ -56,17 +118,22 @@ final class Timetable {
         return f.format(new Date(ms));
     }
 
-    /** Suche auf bahn.de zur planmäßigen Abfahrt, nur D-Ticket-Verbindungen (dltv). Der DB Navigator nimmt solche Links an. */
-    static String dbLink(String from, String to, long plan) {
+    /** Suche auf bahn.de mit Bahnhofsnummern, aufgebaut wie ein dort geteilter Link. Der DB Navigator nimmt solche Links an. */
+    static String dbLink(DbStations db, Journey j) {
+        DbStations.Entry a = db.find(j.first().from, j.fromLat, j.fromLon), z = db.find(j.last().to, j.toLat, j.toLon);
         SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.ROOT);
         f.setTimeZone(TimeZone.getTimeZone("Europe/Berlin"));
-        try {
-            return "https://www.bahn.de/buchung/fahrplan/suche#sts=true&so=" + enc(from).replace("+", "%20") + "&zo=" + enc(to).replace("+", "%20")
-                    + "&kl=2&r=13:16:KLASSENLOS:1&hd=" + f.format(new Date(plan)) + "&hza=D&hz=%5B%5D&ar=false&s=false&d=false&vm=00,01,02,03,04,05,06,07,08,09&fm=false&bp=false&dlt=true&dltv=true";
-        } catch (IOException e) {
-            throw new IllegalStateException(e);
-        }
+        return "https://www.bahn.de/buchung/fahrplan/suche#sts=true&so=" + part(a.name) + "&zo=" + part(z.name) + "&kl=2&r=13:16:KLASSENLOS:1&soid=" + part(a.lid()) + "&zoid=" + part(z.lid())
+                + "&sot=ST&zot=ST" + (a.id.isEmpty() || z.id.isEmpty() ? "" : "&soei=" + a.id + "&zoei=" + z.id)
+                + "&hd=" + f.format(new Date(j.plan)) + "&hza=D&hz=%5B%5D&ar=false&s=true&d=false&vm=00,01,02,03,04,05,06,07,08,09&fm=false&bp=false&dlt=true&nfv=false&dltv=true";
     }
+
+    private static String part(String s) {
+        try { return enc(s).replace("+", "%20"); } catch (IOException e) { throw new IllegalStateException(e); }
+    }
+
+    /** Der aktuelle Stand einer einzelnen Zugfahrt. */
+    static String trip(String tripId, String contact) throws IOException { return get("v6/trip?detailedLegs=false&language=de&tripId=" + enc(tripId), contact); }
 
     static List<Station> search(String text, String contact) throws IOException, JSONException {
         return stations(get("v1/geocode?type=STOP&language=de&text=" + enc(text), contact));
@@ -109,32 +176,74 @@ final class Timetable {
     }
 
     /** null, wenn ein Abschnitt nicht zum Nahverkehr gehört oder gar kein Zug oder Bus fährt. */
-    private static Journey journey(JSONObject it) throws JSONException {
+    static Journey journey(JSONObject it) throws JSONException {
         JSONArray legs = it.getJSONArray("legs");
-        JSONObject first = null, last = null;
         Journey j = new Journey();
-        j.changes = -1;
+        j.raw = it;
         for (int i = 0; i < legs.length(); i++) {
             JSONObject l = legs.getJSONObject(i);
             if ("WALK".equals(l.optString("mode"))) continue;
             if (!allowed(l)) return null;
-            if (first == null) first = l;
-            last = l;
-            j.changes++;
-            j.cancelled |= l.optBoolean("cancelled");
+            JSONObject from = l.getJSONObject("from"), to = l.getJSONObject("to");
+            Leg g = new Leg();
+            g.dep = time(l.getString("scheduledStartTime"));
+            g.depReal = time(l.getString("startTime"));
+            g.arr = time(l.getString("scheduledEndTime"));
+            g.arrReal = time(l.getString("endTime"));
+            g.line = "Zug";
+            for (String key : new String[] {"tripShortName", "routeShortName", "displayName"}) if (!l.optString(key).isEmpty()) g.line = l.optString(key);
+            g.from = from.optString("name").replace("Hauptbahnhof", "Hbf");
+            g.to = to.optString("name").replace("Hauptbahnhof", "Hbf");
+            g.track = from.optString("track").split(" ")[0];
+            g.arrTrack = to.optString("track").split(" ")[0];
+            g.tripId = l.optString("tripId");
+            g.live = l.optBoolean("realTime");
+            g.cancelled = l.optBoolean("cancelled") || from.optBoolean("cancelled") || to.optBoolean("cancelled");
+            if (j.legs.isEmpty()) { j.fromLat = from.optDouble("lat", 0); j.fromLon = from.optDouble("lon", 0); }
+            j.toLat = to.optDouble("lat", 0); j.toLon = to.optDouble("lon", 0);
+            j.legs.add(g);
+            j.cancelled |= g.cancelled;
         }
-        if (first == null) return null;
-        j.plan = time(first.getString("scheduledStartTime"));
-        j.real = time(first.getString("startTime"));
-        j.arrPlan = time(last.getString("scheduledEndTime"));
-        j.arrReal = time(last.getString("endTime"));
-        j.live = first.optBoolean("realTime");
-        j.line = "Zug";
-        for (String key : new String[] {"tripShortName", "routeShortName", "displayName"})
-            if (!first.optString(key).isEmpty()) j.line = first.optString(key);
-        JSONObject from = first.optJSONObject("from");
-        j.track = from == null ? "" : from.optString("track").split(" ")[0];
+        if (j.legs.isEmpty()) return null;
+        j.plan = j.first().dep; j.real = j.first().depReal; j.live = j.first().live;
+        j.arrPlan = j.last().arr; j.arrReal = j.last().arrReal;
+        j.changes = j.legs.size() - 1;
         return j;
+    }
+
+    /** Überträgt Verspätung, Gleis und Ausfall aus der Zugfahrt in den Abschnitt. false, wenn die Halte nicht zu finden sind. */
+    static boolean merge(JSONObject leg, JSONObject trip) throws JSONException {
+        JSONArray parts = trip.getJSONArray("legs");
+        long dep = time(leg.getString("scheduledStartTime")), arr = time(leg.getString("scheduledEndTime"));
+        JSONObject from = leg.getJSONObject("from"), to = leg.getJSONObject("to"), a = null, z = null;
+        boolean live = false, off = false;
+        for (int p = 0; p < parts.length(); p++) {
+            JSONObject part = parts.getJSONObject(p);
+            live |= part.optBoolean("realTime");
+            off |= part.optBoolean("cancelled");
+            List<JSONObject> stops = new ArrayList<JSONObject>();
+            stops.add(part.getJSONObject("from"));
+            JSONArray mid = part.optJSONArray("intermediateStops");
+            for (int i = 0; mid != null && i < mid.length(); i++) stops.add(mid.getJSONObject(i));
+            stops.add(part.getJSONObject("to"));
+            for (JSONObject s : stops) {
+                if (a == null && same(s, from, "scheduledDeparture", dep)) a = s;
+                else if (a != null && z == null && same(s, to, "scheduledArrival", arr)) z = s;
+            }
+        }
+        if (a == null || z == null) return false;
+        leg.put("startTime", a.optString("departure", leg.getString("scheduledStartTime")));
+        leg.put("endTime", z.optString("arrival", leg.getString("scheduledEndTime")));
+        if (!a.optString("track").isEmpty()) from.put("track", a.getString("track"));
+        if (!z.optString("track").isEmpty()) to.put("track", z.getString("track"));
+        leg.put("realTime", live).put("cancelled", off || a.optBoolean("cancelled") || z.optBoolean("cancelled"));
+        return true;
+    }
+
+    /** Derselbe Halt: gleiche Planzeit und gleiche Nummer oder gleicher Name. Nach einem Gleiswechsel kann die Nummer anders sein. */
+    private static boolean same(JSONObject stop, JSONObject wanted, String key, long at) throws JSONException {
+        if (stop.optString(key).isEmpty() || time(stop.getString(key)) != at) return false;
+        return (!stop.optString("stopId").isEmpty() && stop.optString("stopId").equals(wanted.optString("stopId"))) || stop.optString("name").equals(wanted.optString("name"));
     }
 
     static boolean allowed(JSONObject leg) {
@@ -146,7 +255,7 @@ final class Timetable {
         return true;
     }
 
-    private static long time(String iso) throws JSONException {
+    static long time(String iso) throws JSONException {
         for (String p : new String[] {"yyyy-MM-dd'T'HH:mm:ssX", "yyyy-MM-dd'T'HH:mm:ss.SSSX", "yyyy-MM-dd'T'HH:mmX", "yyyy-MM-dd'T'HH:mm:ssXXX"})
             try { return new SimpleDateFormat(p, Locale.ROOT).parse(iso).getTime(); } catch (ParseException ignored) { }
         throw new JSONException("Zeit nicht lesbar: " + iso);
@@ -159,7 +268,7 @@ final class Timetable {
         c.setConnectTimeout(8000);
         c.setReadTimeout(20000);
         // Transitous verlangt Name, Version und Kontakt in jeder Anfrage.
-        c.setRequestProperty("User-Agent", "BahnMitDTicket/1.2 (" + contact.replaceAll("[^\\x21-\\x7E]", "") + ")");
+        c.setRequestProperty("User-Agent", "BahnMitDTicket/1.3 (" + contact.replaceAll("[^\\x21-\\x7E]", "") + ")");
         c.setRequestProperty("Accept", "application/json");
         try {
             int code = c.getResponseCode();

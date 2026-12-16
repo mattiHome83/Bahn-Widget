@@ -10,9 +10,13 @@ Android-App mit Startbildschirm-Widget: die nächsten Verbindungen zwischen zwei
 
 Das Widget zeigt in jeder Größe mindestens die nächsten drei Verbindungen, höher gezogen weitere. Jedes Widget kann über den Stift eine eigene Strecke bekommen. Das Widget lädt etwa alle 15 Minuten neu und sofort beim Tippen auf den Kreispfeil. Im Energiesparmodus kann es später werden.
 
-## Sprung in den DB Navigator
+## Verbindung anpinnen
 
-Ein Tipp auf eine Verbindung öffnet im DB Navigator die Suche mit Start, Ziel, Abfahrtszeit und D-Ticket-Filter. Ohne DB Navigator öffnet sich bahn.de im Browser. Direkt auf die Detailseite einer Verbindung zu springen geht nicht, weil dafür eine Kennung nötig ist, die nur die DB vergibt.
+Die Nadel an einer Verbindung hält sie oben im Widget fest. Dort steht immer der nächste Schritt der Reise: Abfahrt, Ankunft zum Umsteigen, Weiterfahrt. Die Linie darunter ist an jedem Umstieg unterbrochen, Gefahrenes wird grau. Ist ein Anschluss nach jetzigem Stand weg, wird sein Punkt rot. Es lässt sich eine Fahrt anpinnen, sie gilt für alle Widgets und löst sich 15 Minuten nach der Ankunft.
+
+## Details und DB Navigator
+
+Ein Tipp auf eine Verbindung zeigt alle Züge, Gleise, Umstiege und Verspätungen. Von dort führen Knöpfe zur Suche im DB Navigator und auf bahn.de.
 
 ## Grenzen
 
@@ -22,6 +26,8 @@ Ein Tipp auf eine Verbindung öffnet im DB Navigator die Suche mit Start, Ziel, 
 ## Daten
 
 Fahrplan und Echtzeit: [Transitous](https://transitous.org/), [Quellen und Lizenzen](https://transitous.org/sources/). Der Dienst ist für nicht kommerzielle Open-Source-Projekte gedacht und verlangt in jeder Anfrage einen Kontakt: [Nutzungsregeln](https://transitous.org/api/). Strecke und Kontakt werden nur auf dem Gerät gespeichert und nur an Transitous gesendet.
+
+Bahnhofsnummern in `assets/stations.txt`: DB InfraGO, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), gekürzt aus den npm-Paketen `db-stations` und `db-hafas-stations`. Das zweite enthält auch Daten von [OpenStreetMap-Mitwirkenden](https://www.openstreetmap.org/copyright) (ODbL).
 
 ## Selbst bauen
 
