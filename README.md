@@ -8,11 +8,15 @@ Android-App mit Startbildschirm-Widget: die nächsten Verbindungen zwischen zwei
 2. App öffnen, Kontakt eintragen, beide Bahnhöfe wählen, speichern.
 3. „Widget zum Startbildschirm hinzufügen“ antippen.
 
-Das Widget zeigt die nächsten drei Verbindungen. „Früher“ und „Später“ blättern jeweils um drei weiter und laden bei Bedarf nach. Nach zehn Minuten oder mit dem Kreispfeil springt es zurück zu jetzt. Jedes Widget kann über den Stift eine eigene Strecke bekommen. Das Widget lädt etwa alle 15 Minuten neu und sofort beim Tippen auf den Kreispfeil. Im Energiesparmodus kann es später werden.
+Das Widget zeigt die nächsten drei Verbindungen. „Früher“ und „Später“ blättern jeweils um drei weiter und laden bei Bedarf nach. Nach zehn Minuten oder beim Neuladen springt es zurück zu jetzt. Ein Tipp auf die Strecke öffnet die App, dort lassen sich Bahnhöfe und Richtung ändern, je Widget eigene. Ein Tipp auf die Uhrzeit rechts oben lädt neu, sonst geschieht das etwa alle 15 Minuten, im Energiesparmodus später.
+
+## Balken
+
+Ein Stück je Zug, ein Punkt je Umstieg. Grün: höchstens 5 Minuten Verspätung. Gelb: mehr als 5 Minuten. Rot: ein Umstieg unter 3 Minuten oder ein Ausfall. Grau: keine Echtzeitdaten. Der kleine Zug zeigt die Position, berechnet aus Abfahrt, Ankunft und Verspätung, nicht per GPS.
 
 ## Verbindung anpinnen
 
-Die Nadel an einer Verbindung hält sie oben im Widget fest. Dort steht immer der nächste Schritt der Reise: Abfahrt, Ankunft zum Umsteigen, Weiterfahrt. Die Linie darunter ist an jedem Umstieg unterbrochen, Gefahrenes wird grau. Ist ein Anschluss nach jetzigem Stand weg, wird sein Punkt rot. Es lässt sich eine Fahrt anpinnen, sie gilt für alle Widgets und löst sich 15 Minuten nach der Ankunft.
+Die Nadel in der App-Liste oder der Knopf in den Details hält eine Verbindung oben im Widget fest. Dort steht immer der nächste Schritt der Reise: Abfahrt, Ankunft zum Umsteigen, Weiterfahrt. Es lässt sich eine Fahrt anpinnen, sie gilt für alle Widgets und löst sich 15 Minuten nach der Ankunft.
 
 ## Details und DB Navigator
 

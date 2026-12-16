@@ -59,6 +59,8 @@ final class Timetable {
         int delay() { return Timetable.delay(plan, real); }
     }
 
+    static final int NONE = 0, GOOD = 1, SLOW = 2, BAD = 3;
+
     static final class Journey {
         final List<Leg> legs = new ArrayList<Leg>();
         JSONObject raw;
@@ -84,10 +86,36 @@ final class Timetable {
         /** Nach heutigem Stand fährt der Anschluss nach Fahrt i vor der Ankunft ab. */
         boolean missed(int i) { return i + 1 < legs.size() && legs.get(i).arrReal > legs.get(i + 1).depReal; }
 
-        /** Der nächste noch offene Anschluss, der nicht zu schaffen ist, sonst null. */
-        Leg lost(long now) {
-            for (int i = 0; i + 1 < legs.size(); i++) if (legs.get(i + 1).depReal > now && missed(i)) return legs.get(i + 1);
-            return null;
+        /** Umstiegszeit nach Fahrt i in ganzen Minuten, nach jetzigem Stand. */
+        int transfer(int i) { return (int) Math.floor((legs.get(i + 1).depReal - legs.get(i).arrReal) / 60000.0); }
+
+        boolean tight(int i) { return transfer(i) < 3; }
+
+        /** Der nächste noch offene Umstieg mit weniger als 3 Minuten, sonst -1. */
+        int risk(long now) {
+            for (int i = 0; i + 1 < legs.size(); i++) if (legs.get(i + 1).depReal > now && tight(i)) return i;
+            return -1;
+        }
+
+        /** Farbe des Balkens: BAD bei knappem Umstieg oder Ausfall, SLOW über 5 Minuten Verspätung, GOOD sonst, NONE ohne Echtzeitdaten. */
+        int tone(long now) {
+            if (cancelled || risk(now) >= 0) return BAD;
+            boolean known = false;
+            int late = 0;
+            for (Leg l : legs) {
+                if (l.arrReal <= now && l != last()) continue;
+                known |= l.live;
+                late = Math.max(late, Math.max(l.depReal > now ? l.depDelay() : 0, l.arrDelay()));
+            }
+            return late > 5 ? SLOW : known ? GOOD : NONE;
+        }
+
+        /** Kurzer Hinweis auf einen gefährdeten Anschluss, sonst null. */
+        String warning(long now) {
+            int i = risk(now);
+            if (i < 0) return null;
+            String line = legs.get(i + 1).line;
+            return missed(i) ? "Anschluss " + line + " nicht erreichbar" : "Umstieg zu " + line + " nur " + transfer(i) + " min";
         }
 
         Step step(long now) {
@@ -324,7 +352,7 @@ final class Timetable {
         c.setConnectTimeout(8000);
         c.setReadTimeout(20000);
         // Transitous verlangt Name, Version und Kontakt in jeder Anfrage.
-        c.setRequestProperty("User-Agent", "BahnMitDTicket/1.5 (" + contact.replaceAll("[^\\x21-\\x7E]", "") + ")");
+        c.setRequestProperty("User-Agent", "BahnMitDTicket/1.6 (" + contact.replaceAll("[^\\x21-\\x7E]", "") + ")");
         c.setRequestProperty("Accept", "application/json");
         try {
             int code = c.getResponseCode();

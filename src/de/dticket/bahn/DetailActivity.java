@@ -65,8 +65,8 @@ public class DetailActivity extends Activity {
         int wide = Math.min(600, getResources().getConfiguration().screenWidthDp - 40);
         lane.setImageBitmap(Lane.draw(this, j, wide, now));
         lane.setScaleType(ImageView.ScaleType.FIT_XY);
-        lane.setContentDescription(Lane.words(j));
-        LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(12));
+        lane.setContentDescription(Lane.words(j, now));
+        LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(14));
         size.setMargins(0, dp(16), 0, dp(8));
         box.addView(lane, size);
         for (int i = 0; i < j.legs.size(); i++) {
@@ -75,8 +75,7 @@ public class DetailActivity extends Activity {
             stop(l.dep, l.depDelay(), l.from, l.track);
             stop(l.arr, l.arrDelay(), l.to, l.arrTrack);
             if (i + 1 < j.legs.size()) {
-                long min = Math.round((j.legs.get(i + 1).depReal - l.arrReal) / 60000.0);
-                text(j.missed(i) ? "Anschluss nach jetzigem Stand nicht erreichbar" : "Umstieg: " + min + " min", 14, j.missed(i) ? R.color.late : R.color.soft, 8);
+                text(j.missed(i) ? "Anschluss nach jetzigem Stand nicht erreichbar" : "Umstieg: " + j.transfer(i) + " min", 14, j.tight(i) ? R.color.bad : R.color.soft, 8);
             }
         }
         text("Stand " + Timetable.clock(pinned ? store.pinAt() : store.at()) + " · Daten: Transitous", 13, R.color.soft, 16);

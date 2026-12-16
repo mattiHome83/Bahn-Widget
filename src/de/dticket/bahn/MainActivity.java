@@ -54,6 +54,8 @@ public class MainActivity extends Activity {
                 String i = fromId, n = fromName;
                 fromId = toId; fromName = toName; toId = i; toName = n;
                 label();
+                // Eine schon gespeicherte Strecke gilt sofort in der neuen Richtung.
+                if (!configuring && store.ready() && !fromId.isEmpty() && !toId.isEmpty()) save();
             }
         });
         text(box, "Dein Kontakt (E-Mail oder Website). Der Datendienst Transitous verlangt ihn bei jeder Anfrage. Er geht nur dorthin.", 13);
@@ -196,12 +198,12 @@ public class MainActivity extends Activity {
         List<Timetable.Journey> list = store.list();
         Timetable.Journey pin = store.pinned();
         int next = Timetable.start(list, "", now);
-        results.setText("Stand " + Timetable.clock(store.at()) + ". Antippen zeigt Umstiege und Gleise, die Nadel pinnt an.");
+        results.setText("Stand " + Timetable.clock(store.at()) + ". Antippen zeigt Umstiege und Gleise, die Nadel pinnt deine Fahrt oben im Widget an.\nBalken: grün pünktlich, gelb über 5 min Verspätung, rot Umstieg unter 3 min, grau ohne Echtzeitdaten.");
         if (pin != null) entry(pin, "Angepinnt: " + pin.first().from + " → " + pin.last().to + "\n", R.color.accent, true, now);
-        button(rows, "▲ Früher", new View.OnClickListener() { @Override public void onClick(View v) { more(false); } });
+        button(rows, "Früher", new View.OnClickListener() { @Override public void onClick(View v) { more(false); } });
         for (int i = Math.max(0, next - before); i < Math.min(list.size(), next + after); i++) entry(list.get(i), "", i < next ? R.color.muted : R.color.ink, false, now);
         if (next >= list.size()) text(rows, "Keine weitere Abfahrt geladen", 14);
-        button(rows, "▼ Später", new View.OnClickListener() { @Override public void onClick(View v) { more(true); } });
+        button(rows, "Später", new View.OnClickListener() { @Override public void onClick(View v) { more(true); } });
     }
 
     /** Zeigt drei Fahrten mehr davor oder danach und lädt sie bei Bedarf nach. */
@@ -240,6 +242,11 @@ public class MainActivity extends Activity {
         t.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { startActivity(DetailActivity.intent(MainActivity.this, id, j)); }
         });
+        ImageView lane = new ImageView(this);
+        lane.setImageBitmap(Lane.draw(this, j, Math.min(600, getResources().getConfiguration().screenWidthDp - 40), now));
+        lane.setScaleType(ImageView.ScaleType.FIT_XY);
+        lane.setContentDescription(Lane.words(j, now));
+        rows.addView(lane, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(14)));
         if (!Store.canPin(j)) return;
         ImageView p = new ImageView(this);
         p.setImageResource(R.drawable.ic_pin);

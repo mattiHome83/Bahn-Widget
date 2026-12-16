@@ -4,5 +4,4 @@
     <TextView android:includeFontPadding="false" android:id="@+id/r_delay" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minWidth="36dp" android:layout_marginStart="6dp" android:textColor="@color/late" android:textSize="14sp" android:textStyle="bold" android:maxLines="1" />
     <TextView android:includeFontPadding="false" android:id="@+id/r_meta" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="6dp" android:textColor="@color/soft" android:textSize="14sp" android:maxLines="1" android:ellipsize="end" />
     <TextView android:includeFontPadding="false" android:id="@+id/r_arrival" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:textColor="@color/soft" android:textSize="14sp" android:maxLines="1" />
-    <ImageView android:id="@+id/r_pin" android:layout_width="32dp" android:layout_height="match_parent" android:padding="5dp" android:src="@drawable/ic_pin" android:contentDescription="Verbindung anpinnen" />
 </LinearLayout>

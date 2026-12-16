@@ -3,6 +3,7 @@ package de.dticket.bahn;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.List;
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 /** Prüft Auswertung und Filter mit erfundenen Beispieldaten im Format der Transitous-API. */
@@ -44,12 +45,19 @@ public class TimetableTest {
         is("S11 · Gl. 10 · 1× um", j.step(start - min).text); is(3, j.step(start).delay());
         is("an Neuss Hbf · dann S8 · Gl. 5", j.step(start + 10 * min).text); is(2, j.step(start + 10 * min).delay());
         is("ab Neuss Hbf · S8 · Gl. 5", j.step(start + 30 * min).text);
-        is("an Düsseldorf Hbf", j.step(start + 40 * min).text); is(true, j.step(start + 60 * min).done); is(null == j.lost(start), true);
+        is("an Düsseldorf Hbf", j.step(start + 40 * min).text); is(true, j.step(start + 60 * min).done); is(-1, j.risk(start)); is(9, j.transfer(0)); is(Timetable.GOOD, j.tone(start));
         // Neuer Stand der S11: 14 Minuten später in Neuss, anderes Gleis in Köln. Der Anschluss 06:28 ist weg.
         JSONObject trip = new JSONObject("{\"legs\":[{\"realTime\":true,\"from\":{\"name\":\"Bergisch Gladbach\",\"scheduledDeparture\":\"2026-12-16T04:20:00Z\",\"departure\":\"2026-12-16T04:20:00Z\"},\"intermediateStops\":[{\"name\":\"Köln Hbf\",\"track\":\"11\",\"scheduledArrival\":\"2026-12-16T04:50:00Z\",\"arrival\":\"2026-12-16T04:58:00Z\",\"scheduledDeparture\":\"2026-12-16T04:51:00Z\",\"departure\":\"2026-12-16T05:00:00Z\"},{\"name\":\"Neuss Hbf\",\"scheduledArrival\":\"2026-12-16T05:17:00Z\",\"arrival\":\"2026-12-16T05:31:00Z\"}],\"to\":{\"name\":\"Düsseldorf Flughafen\",\"scheduledArrival\":\"2026-12-16T05:50:00Z\",\"arrival\":\"2026-12-16T05:50:00Z\"}}]}");
         is(true, Timetable.merge(j.raw.getJSONArray("legs").getJSONObject(0), trip));
         j = Timetable.journey(new JSONObject(j.raw.toString()));
-        is(key, j.key()); is(9, j.delay()); is("11", j.first().track); is(14, j.first().arrDelay()); is("S8", j.lost(start).line); is(true, j.missed(0));
+        is(key, j.key()); is(9, j.delay()); is("11", j.first().track); is(14, j.first().arrDelay()); is(true, j.missed(0)); is(Timetable.BAD, j.tone(start)); is("Anschluss S8 nicht erreichbar", j.warning(start));
+        // 2 Minuten Umstieg ist knapp, 3 nicht mehr. Über 5 Minuten Verspätung ist gelb, genau 5 noch grün.
+        JSONArray two = j.raw.getJSONArray("legs");
+        two.getJSONObject(0).put("endTime", "2026-12-16T05:26:00Z"); Timetable.Journey k = Timetable.journey(j.raw);
+        is(Timetable.BAD, k.tone(start)); is("Umstieg zu S8 nur 2 min", k.warning(start));
+        two.getJSONObject(0).put("endTime", "2026-12-16T05:25:00Z"); k = Timetable.journey(j.raw); is(Timetable.SLOW, k.tone(start)); is(true, k.warning(start) == null);
+        is(Timetable.GOOD, l.get(0).tone(start)); is(5, l.get(0).delay()); is(Timetable.SLOW, l.get(3).tone(start)); is(Timetable.NONE, l.get(7).tone(start));
+        two.getJSONObject(0).put("endTime", "2026-12-16T05:31:00Z");
         is(false, Timetable.merge(j.raw.getJSONArray("legs").getJSONObject(2), trip));
         System.out.println("OK");
     }

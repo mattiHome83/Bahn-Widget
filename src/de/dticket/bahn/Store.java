@@ -39,8 +39,6 @@ final class Store {
                 .remove(id + ".data").remove(id + ".prev").remove(id + ".next").remove(id + ".page").remove(id + ".pageUntil").remove(id + ".at").remove(id + ".failed").commit();
     }
 
-    void swap() { route(toId(), toName(), fromId(), fromName()); }
-
     /** Lädt neu ab jetzt. Bei einem Fehler bleibt der alte Fahrplan stehen. Gibt die Fehlermeldung oder null zurück. */
     String refresh() {
         if (!ready()) return "Bitte Strecke und Kontakt eintragen";
