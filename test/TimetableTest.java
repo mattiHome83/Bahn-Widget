@@ -64,6 +64,9 @@ public class TimetableTest {
         String sub = reg.replace("REGIONAL_RAIL", "SUBWAY").replace("RE9", "U5").replace("T06:40", "T07:02").replace("T06:47", "T07:02").replace("T06:00", "T06:52").replace("München Hauptbahnhof", "Odeonsplatz").replace("Augsburg Hbf", "Hauptbahnhof").replace(",\"track\":\"4\"", "");
         Timetable.Journey m = Timetable.journey(new JSONObject("{\"legs\":[" + reg + "," + sub + "]}"));
         is("RE9 · Gl. 4 → U5", m.chain()); is("München Hbf", m.hub().to); is(Timetable.time("2026-12-16T06:47:00Z"), m.hub().arrReal); is(11.56, m.hub().toLon);
+        long six0 = Timetable.time("2026-12-16T06:00:00Z");
+        is("RE9 → U5", m.lines()); is("an 08:02", m.goal(m.step(six0 - min), six0 - min)); is("Ziel 08:02", m.goal(m.step(six0 + 20 * min), six0 + 20 * min)); is("", m.goal(m.step(six0 + 55 * min), six0 + 55 * min));
+        is("an 06:01 +4", l.get(0).goal(l.get(0).step(0), 0)); is("RE5", l.get(0).lines());
         is(true, Timetable.journey(new JSONObject("{\"legs\":[" + sub + "]}")).hub() == null);
         is("Bus 100", Timetable.journey(new JSONObject("{\"legs\":[" + sub.replace("SUBWAY", "BUS").replace("U5", "100") + "]}")).first().line);
         is("2026-12-16T06:47:00Z", Timetable.iso(m.hub().arrReal));

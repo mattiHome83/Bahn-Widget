@@ -185,7 +185,8 @@ public class BahnWidget extends AppWidgetProvider {
         v.setTextColor(R.id.delay, c.getColor(s.cancelled || late > 0 ? R.color.late : R.color.soft));
         v.setTextViewText(R.id.meta, warning != null ? warning : s.text);
         v.setTextColor(R.id.meta, c.getColor(warning != null ? R.color.late : R.color.soft));
-        v.setTextViewText(R.id.arrival, j.arrival());
+        v.setTextViewText(R.id.arrival, j.goal(s, now));
+        v.setTextColor(R.id.arrival, c.getColor(j.arrDelay() > 0 ? R.color.late : R.color.ink));
     }
 
     private static RemoteViews row(Context c, int id, Timetable.Journey j, boolean mine, boolean fit, int wide, long now) {
@@ -195,13 +196,17 @@ public class BahnWidget extends AppWidgetProvider {
         Timetable.Step s = j.step(mine ? now : j.real);
         String warning = mine ? j.warning(now) : null;
         String text = Store.city(c) && (!mine || now < j.real) ? j.chain() : s.text;
+        if (wide < 300 && (!mine || now < j.real)) text = j.lines();
         r.setTextViewText(R.id.r_time, Timetable.when(s.plan, now));
         r.setTextViewText(R.id.r_delay, s.cancelled ? "entfällt" : s.delay() > 0 ? "+" + s.delay() : "");
         r.setTextViewText(R.id.r_meta, warning != null ? warning : text);
         r.setTextColor(R.id.r_meta, c.getColor(warning != null ? R.color.late : gone ? R.color.muted : R.color.soft));
         r.setTextColor(R.id.r_time, c.getColor(gone ? R.color.muted : R.color.ink));
-        r.setTextViewText(R.id.r_arrival, "an " + Timetable.clock(j.arrPlan));
-        r.setViewVisibility(R.id.r_arrival, wide < 300 || (mine && now > j.real) ? View.GONE : View.VISIBLE);
+        // Die Ankunft steht immer da, mit Verspätung. In schmalen Widgets weicht dafür das Gleis.
+        String goal = mine ? j.goal(s, now) : j.arrival();
+        r.setTextViewText(R.id.r_arrival, goal);
+        r.setTextColor(R.id.r_arrival, c.getColor(gone ? R.color.muted : j.arrDelay() > 0 ? R.color.late : R.color.ink));
+        r.setViewVisibility(R.id.r_arrival, goal.isEmpty() ? View.GONE : View.VISIBLE);
         r.setOnClickPendingIntent(R.id.row, detail(c, id, j));
         return r;
     }

@@ -81,6 +81,15 @@ final class Timetable {
         Leg first() { return legs.get(0); }
         Leg last() { return legs.get(legs.size() - 1); }
         String meta() { return first().lineTrack() + (changes > 0 ? " · " + changes + "× um" : ""); }
+        /** Ankunft am Ziel fürs Widget. Unterwegs heißt sie "Ziel", weil links schon die nächste Ankunft steht. Leer, wenn das dieselbe ist. */
+        String goal(Step s, long now) {
+            if (now <= real + 30000 || s.plan != arrPlan) return now > real + 30000 ? arrival().replaceFirst("^an", "Ziel") : arrival();
+            return "";
+        }
+
+        /** Nur die Linien, für schmale Widgets: "RE5 → U5". */
+        String lines() { return chain().replaceFirst(" · Gl\\. [^ ]+", ""); }
+
         String arrival() { return "an " + clock(arrPlan) + (arrDelay() > 0 ? " +" + arrDelay() : ""); }
 
         /** Alle Linien in Folge, für den Stadtverkehr: "RE5 · Gl. 18 → U5". */
@@ -408,7 +417,7 @@ final class Timetable {
         c.setConnectTimeout(8000);
         c.setReadTimeout(20000);
         // Transitous verlangt Name, Version und Kontakt in jeder Anfrage.
-        c.setRequestProperty("User-Agent", "BahnMitDTicket/1.7 (" + contact.replaceAll("[^\\x21-\\x7E]", "") + ")");
+        c.setRequestProperty("User-Agent", "BahnMitDTicket/1.8 (" + contact.replaceAll("[^\\x21-\\x7E]", "") + ")");
         c.setRequestProperty("Accept", "application/json");
         try {
             int code = c.getResponseCode();
