@@ -63,6 +63,10 @@ public class BahnWidget extends AppWidgetProvider {
         List<Timetable.Journey> list = s.coming();
         v.setTextViewText(R.id.route, s.fromId().isEmpty() ? "Bahn mit D-Ticket" : s.fromName() + "\n→ " + s.toName());
         v.removeAllViews(R.id.rows);
+        // Unter 188 dp Höhe passt die große Anzeige nicht über zwei weitere Zeilen: dann drei gleich hohe Zeilen.
+        boolean compact = high < 188 && !list.isEmpty();
+        v.setViewVisibility(R.id.next, compact ? View.GONE : View.VISIBLE);
+        v.setViewVisibility(R.id.foot, high < 133 && !list.isEmpty() && !s.failed() ? View.GONE : View.VISIBLE);
         if (list.isEmpty()) {
             boolean ready = s.ready();
             v.setTextViewText(R.id.time, !ready ? "Einrichten" : loading ? "Lädt" : s.failed() ? "Keine Daten" : "Keine Fahrt");
@@ -77,11 +81,11 @@ public class BahnWidget extends AppWidgetProvider {
             v.setTextColor(R.id.delay, c.getColor(j.cancelled || late > 0 ? R.color.late : R.color.soft));
             v.setTextViewText(R.id.meta, j.meta());
             v.setTextViewText(R.id.arrival, j.arrival());
-            // 36 Kopf, rund 56 nächste Fahrt, 16 Fußzeile, 20 Rand, 28 je weitere Fahrt.
-            int rows = Math.min(list.size() - 1, Math.max(0, Math.min(8, (high - 132) / 28)));
-            for (int i = 1; i <= rows; i++) {
+            // Immer mindestens drei Fahrten, bei mehr Höhe weitere: 132 für Kopf, nächste Fahrt, Fußzeile und Rand, 28 je Zeile.
+            int end = Math.min(list.size(), compact ? 3 : 1 + Math.max(2, Math.min(8, (high - 132) / 28)));
+            for (int i = compact ? 0 : 1; i < end; i++) {
                 Timetable.Journey r = list.get(i);
-                RemoteViews row = new RemoteViews(c.getPackageName(), R.layout.row);
+                RemoteViews row = new RemoteViews(c.getPackageName(), compact ? R.layout.row_fit : R.layout.row);
                 row.setTextViewText(R.id.r_time, Timetable.clock(r.plan));
                 row.setTextViewText(R.id.r_delay, r.cancelled ? "entfällt" : r.delay() > 0 ? "+" + r.delay() : "");
                 row.setTextViewText(R.id.r_meta, r.meta());
@@ -99,6 +103,7 @@ public class BahnWidget extends AppWidgetProvider {
         PendingIntent show = PendingIntent.getActivity(c, id, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         v.setOnClickPendingIntent(R.id.edit, show);
         v.setOnClickPendingIntent(R.id.next, show);
+        v.setOnClickPendingIntent(R.id.rows, show);
         v.setOnClickPendingIntent(R.id.swap, tap(c, SWAP, id));
         v.setOnClickPendingIntent(R.id.refresh, tap(c, REFRESH, id));
         m.updateAppWidget(id, v);

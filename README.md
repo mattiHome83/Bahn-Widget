@@ -8,7 +8,7 @@ Android-App mit Startbildschirm-Widget: die nächsten Verbindungen zwischen zwei
 2. App öffnen, Kontakt eintragen, beide Bahnhöfe wählen, speichern.
 3. „Widget zum Startbildschirm hinzufügen“ antippen.
 
-Jedes Widget kann über den Stift eine eigene Strecke bekommen. Das Widget lädt etwa alle 15 Minuten neu und sofort beim Tippen auf den Kreispfeil. Im Energiesparmodus kann es später werden.
+Das Widget zeigt in jeder Größe mindestens die nächsten drei Verbindungen, höher gezogen weitere. Jedes Widget kann über den Stift eine eigene Strecke bekommen. Das Widget lädt etwa alle 15 Minuten neu und sofort beim Tippen auf den Kreispfeil. Im Energiesparmodus kann es später werden.
 
 ## Grenzen
 
