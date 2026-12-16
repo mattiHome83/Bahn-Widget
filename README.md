@@ -8,11 +8,9 @@ Android-App mit Startbildschirm-Widget: die nächsten Verbindungen zwischen zwei
 2. App öffnen, Kontakt eintragen, beide Bahnhöfe wählen, speichern.
 3. „Widget zum Startbildschirm hinzufügen“ antippen.
 
-Das Widget zeigt in jeder Größe mindestens die nächsten drei Verbindungen, höher gezogen weitere. Jedes Widget kann über den Stift eine eigene Strecke bekommen. Das Widget lädt etwa alle 15 Minuten neu und sofort beim Tippen auf den Kreispfeil. Im Energiesparmodus kann es später werden.
+Das Widget zeigt die nächsten drei Verbindungen. „Früher“ und „Später“ blättern jeweils um drei weiter und laden bei Bedarf nach. Nach zehn Minuten oder mit dem Kreispfeil springt es zurück zu jetzt. Jedes Widget kann über den Stift eine eigene Strecke bekommen. Das Widget lädt etwa alle 15 Minuten neu und sofort beim Tippen auf den Kreispfeil. Im Energiesparmodus kann es später werden.
 
 ## Verbindung anpinnen
-
-Solange nichts angepinnt ist, zeigt das Widget auch die letzten zwei Abfahrten, damit sich der Zug anpinnen lässt, in dem man schon sitzt. Im niedrigen Widget blendet der Uhr-Knopf sie für fünf Minuten ein.
 
 Die Nadel an einer Verbindung hält sie oben im Widget fest. Dort steht immer der nächste Schritt der Reise: Abfahrt, Ankunft zum Umsteigen, Weiterfahrt. Die Linie darunter ist an jedem Umstieg unterbrochen, Gefahrenes wird grau. Ist ein Anschluss nach jetzigem Stand weg, wird sein Punkt rot. Es lässt sich eine Fahrt anpinnen, sie gilt für alle Widgets und löst sich 15 Minuten nach der Ankunft.
 

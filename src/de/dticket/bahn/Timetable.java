@@ -141,7 +141,7 @@ final class Timetable {
         return stations(get("v1/geocode?type=STOP&language=de&text=" + enc(text), contact));
     }
 
-    /** cursor leer: ab jetzt. Sonst die Seite davor, dann bleiben alle anderen Angaben gleich. */
+    /** cursor leer: ab jetzt. Sonst die Seite davor oder danach, dabei bleiben alle anderen Angaben gleich. */
     static String plan(String from, String to, String cursor, String contact) throws IOException {
         return get("v6/plan?fromPlace=" + enc(from) + "&toPlace=" + enc(to) + "&transitModes=" + MODES
                 + "&numItineraries=12&maxItineraries=14&detailedLegs=false&language=de" + (cursor.isEmpty() ? "" : "&pageCursor=" + enc(cursor)), contact);
@@ -165,19 +165,53 @@ final class Timetable {
         return rail;
     }
 
-    /** Die letzten zwei Abfahrten der vergangenen drei Stunden, die ältere zuerst. Doppelte zählen einmal, der zuerst genannte Stand gilt. */
-    static List<Journey> earlier(long now, String... answers) {
+    /** Führt Seiten zusammen. Jede Fahrt kommt einmal vor, der zuerst genannte Stand gilt. */
+    static List<Journey> join(List<Journey> newer, List<Journey> older) {
         Map<String, Journey> all = new LinkedHashMap<String, Journey>();
-        for (String json : answers) {
-            if (json.isEmpty()) continue;
-            try {
-                for (Journey j : journeys(json))
-                    if (j.real + 30000 <= now && j.real > now - 3 * 3600000L && !all.containsKey(j.key())) all.put(j.key(), j);
-            } catch (JSONException ignored) { }
-        }
+        for (Journey j : newer) if (!all.containsKey(j.key())) all.put(j.key(), j);
+        for (Journey j : older) if (!all.containsKey(j.key())) all.put(j.key(), j);
         List<Journey> out = new ArrayList<Journey>(all.values());
         sort(out);
-        return new ArrayList<Journey>(out.subList(Math.max(0, out.size() - 2), out.size()));
+        return out;
+    }
+
+    /** Wo die Anzeige beginnt: bei der geblätterten Fahrt, sonst bei der nächsten Abfahrt. Am Ende der Liste deren Länge. */
+    static int start(List<Journey> list, String key, long now) {
+        for (int i = 0; i < list.size(); i++) if (list.get(i).key().equals(key)) return i;
+        int i = 0;
+        while (i < list.size() && list.get(i).real + 30000 <= now) i++;
+        return i;
+    }
+
+    /** Nur was die App braucht, damit auch viele geblätterte Seiten klein bleiben. */
+    static String pack(List<Journey> list) throws JSONException {
+        JSONArray all = new JSONArray();
+        for (Journey j : list) {
+            JSONArray legs = j.raw.getJSONArray("legs"), slim = new JSONArray();
+            for (int i = 0; i < legs.length(); i++) {
+                JSONObject l = legs.getJSONObject(i);
+                if ("WALK".equals(l.optString("mode"))) continue;
+                JSONObject s = copy(l, "mode", "displayName", "routeShortName", "tripShortName", "agencyName", "tripId", "realTime", "cancelled", "startTime", "endTime", "scheduledStartTime", "scheduledEndTime");
+                for (String end : new String[] {"from", "to"}) s.put(end, copy(l.getJSONObject(end), "name", "stopId", "lat", "lon", "track", "cancelled"));
+                slim.put(s);
+            }
+            all.put(new JSONObject().put("legs", slim));
+        }
+        return new JSONObject().put("itineraries", all).toString();
+    }
+
+    private static JSONObject copy(JSONObject from, String... keys) throws JSONException {
+        JSONObject out = new JSONObject();
+        for (String k : keys) if (from.has(k)) out.put(k, from.get(k));
+        return out;
+    }
+
+    /** Uhrzeit, an anderen Tagen mit Wochentag davor. */
+    static String when(long ms, long now) {
+        SimpleDateFormat day = new SimpleDateFormat("yyyyMMdd", Locale.GERMANY), name = new SimpleDateFormat("EE", Locale.GERMANY);
+        day.setTimeZone(TimeZone.getTimeZone("Europe/Berlin"));
+        name.setTimeZone(TimeZone.getTimeZone("Europe/Berlin"));
+        return (day.format(new Date(ms)).equals(day.format(new Date(now))) ? "" : name.format(new Date(ms)).replace(".", "") + " ") + clock(ms);
     }
 
     private static void sort(List<Journey> list) {
@@ -290,7 +324,7 @@ final class Timetable {
         c.setConnectTimeout(8000);
         c.setReadTimeout(20000);
         // Transitous verlangt Name, Version und Kontakt in jeder Anfrage.
-        c.setRequestProperty("User-Agent", "BahnMitDTicket/1.4 (" + contact.replaceAll("[^\\x21-\\x7E]", "") + ")");
+        c.setRequestProperty("User-Agent", "BahnMitDTicket/1.5 (" + contact.replaceAll("[^\\x21-\\x7E]", "") + ")");
         c.setRequestProperty("Accept", "application/json");
         try {
             int code = c.getResponseCode();

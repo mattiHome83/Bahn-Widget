@@ -4,7 +4,6 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -12,6 +11,8 @@ import org.json.JSONObject;
 
 /** Strecke und letzter Fahrplan je Widget. Die Nummer 0 ist die Strecke der App, sie gilt auch für neue Widgets. */
 final class Store {
+    /** Abrufe laufen nacheinander, sonst überschriebe einer die Seiten des anderen. */
+    private static final Object NET = new Object();
     private final SharedPreferences p;
     private final int id;
 
@@ -35,34 +36,112 @@ final class Store {
 
     void route(String fromId, String fromName, String toId, String toName) {
         p.edit().putString(id + ".fromId", fromId).putString(id + ".fromName", fromName).putString(id + ".toId", toId).putString(id + ".toName", toName)
-                .remove(id + ".data").remove(id + ".past").remove(id + ".pastUntil").remove(id + ".at").remove(id + ".failed").commit();
+                .remove(id + ".data").remove(id + ".prev").remove(id + ".next").remove(id + ".page").remove(id + ".pageUntil").remove(id + ".at").remove(id + ".failed").commit();
     }
 
     void swap() { route(toId(), toName(), fromId(), fromName()); }
 
-    /** Lädt neu. Bei einem Fehler bleibt der alte Fahrplan stehen. Gibt die Fehlermeldung oder null zurück. */
+    /** Lädt neu ab jetzt. Bei einem Fehler bleibt der alte Fahrplan stehen. Gibt die Fehlermeldung oder null zurück. */
     String refresh() {
         if (!ready()) return "Bitte Strecke und Kontakt eintragen";
-        String from = fromId(), to = toId();
-        try {
-            String data = Timetable.plan(from, to, "", contact());
-            Timetable.journeys(data);
-            // Frühere Fahrten braucht es nur, solange keine angepinnt ist. Scheitert der zweite Abruf, gelten die bekannten weiter.
-            String before = "";
-            String cursor = new JSONObject(data).optString("previousPageCursor");
-            if (pinned() == null && !cursor.isEmpty())
-                try { before = Timetable.plan(from, to, cursor, contact()); } catch (IOException ignored) { }
-            JSONArray kept = new JSONArray();
-            for (Timetable.Journey j : Timetable.earlier(System.currentTimeMillis(), before, s("data"), s("past"))) kept.put(j.raw);
-            String past = new JSONObject().put("itineraries", kept).toString();
-            // Wurde die Strecke inzwischen geändert, gehört die Antwort nicht mehr dazu.
-            if (from.equals(fromId()) && to.equals(toId()))
-                p.edit().putString(id + ".data", data).putString(id + ".past", past).putLong(id + ".at", System.currentTimeMillis()).putBoolean(id + ".failed", false).commit();
-            return null;
-        } catch (Exception e) {
-            p.edit().putBoolean(id + ".failed", true).commit();
-            return e.getMessage() == null ? "Keine Verbindung zum Server" : e.getMessage();
+        synchronized (NET) {
+            String from = fromId(), to = toId();
+            try {
+                JSONObject now = new JSONObject(Timetable.plan(from, to, "", contact()));
+                List<Timetable.Journey> list = Timetable.journeys(now.toString());
+                String prev = now.optString("previousPageCursor"), next = now.optString("nextPageCursor");
+                if (paging() && !s("prev").isEmpty()) {
+                    // Beim Blättern bleiben alle geladenen Seiten erhalten.
+                    list = Timetable.join(list, pool());
+                    prev = s("prev");
+                    next = s("next");
+                } else if (pinned() == null && !prev.isEmpty()) {
+                    // Die Seite davor gleich mitladen, damit der erste Tipp auf Früher sofort wirkt.
+                    try {
+                        JSONObject before = new JSONObject(Timetable.plan(from, to, prev, contact()));
+                        list = Timetable.join(list, Timetable.journeys(before.toString()));
+                        prev = before.optString("previousPageCursor");
+                    } catch (IOException ignored) { }
+                }
+                if (from.equals(fromId()) && to.equals(toId())) keep(list, prev, next).putLong(id + ".at", System.currentTimeMillis()).putBoolean(id + ".failed", false).commit();
+                return null;
+            } catch (Exception e) {
+                p.edit().putBoolean(id + ".failed", true).commit();
+                return e.getMessage() == null ? "Keine Verbindung zum Server" : e.getMessage();
+            }
         }
+    }
+
+    /** Lädt die Seite davor oder danach dazu. Gibt die Fehlermeldung oder null zurück. */
+    String more(boolean later) {
+        synchronized (NET) {
+            String from = fromId(), to = toId();
+            try {
+                // Eine Seite kann nur Fernzüge oder Bekanntes enthalten, dann gleich die nächste versuchen.
+                for (int tries = 0; tries < 3; tries++) {
+                    String prev = s("prev"), next = s("next"), cursor = later ? next : prev;
+                    if (cursor.isEmpty()) return "Bitte zuerst aktualisieren";
+                    JSONObject page = new JSONObject(Timetable.plan(from, to, cursor, contact()));
+                    List<Timetable.Journey> old = pool(), all = Timetable.join(old, Timetable.journeys(page.toString()));
+                    if (!from.equals(fromId()) || !to.equals(toId())) return null;
+                    keep(all, later ? prev : page.optString("previousPageCursor"), later ? page.optString("nextPageCursor") : next).commit();
+                    if (all.size() > old.size()) return null;
+                }
+                return "Keine weiteren Verbindungen gefunden";
+            } catch (Exception e) {
+                return e.getMessage() == null ? "Keine Verbindung zum Server" : e.getMessage();
+            }
+        }
+    }
+
+    private SharedPreferences.Editor keep(List<Timetable.Journey> list, String prev, String next) throws JSONException {
+        return p.edit().putString(id + ".data", Timetable.pack(list)).putString(id + ".prev", prev).putString(id + ".next", next).remove(id + ".past").remove(id + ".pastUntil");
+    }
+
+    /** Alle geladenen Fahrten, frühere und spätere. */
+    private List<Timetable.Journey> pool() {
+        try {
+            if (!s("data").isEmpty()) return Timetable.journeys(s("data"));
+        } catch (JSONException ignored) { }
+        return new ArrayList<Timetable.Journey>();
+    }
+
+    /** Alle geladenen Fahrten ohne die angepinnte, die steht schon oben. */
+    List<Timetable.Journey> list() {
+        Timetable.Journey pin = pinned();
+        List<Timetable.Journey> out = new ArrayList<Timetable.Journey>();
+        for (Timetable.Journey j : pool()) if (pin == null || !pin.key().equals(j.key())) out.add(j);
+        return out;
+    }
+
+    /** Geblättert bleibt das Widget zehn Minuten, danach zeigt es wieder die nächsten Fahrten. */
+    boolean paging() { return pageUntil() > System.currentTimeMillis(); }
+    long pageUntil() { return p.getLong(id + ".pageUntil", 0); }
+    String pageKey() { return paging() ? s("page") : ""; }
+    void unpage() { p.edit().remove(id + ".page").remove(id + ".pageUntil").commit(); }
+
+    /** Blättert um n Fahrten und lädt bei Bedarf nach. */
+    void turn(boolean later, int n) {
+        // Wer schnell zweimal tippt, blättert nacheinander zwei Seiten weiter.
+        synchronized (NET) { turnPage(later, n); }
+    }
+
+    private void turnPage(boolean later, int n) {
+        long now = System.currentTimeMillis();
+        List<Timetable.Journey> list = list();
+        int at = Timetable.start(list, pageKey(), now);
+        String key = at < list.size() ? list.get(at).key() : "";
+        if (later ? at + 2 * n > list.size() : at < n) {
+            more(later);
+            list = list();
+            // Am Ende der Liste gibt es keine erste Fahrt, dann zählt die Uhrzeit.
+            at = Timetable.start(list, key, now);
+        }
+        // Stand die Anzeige leer am Ende, sind die eben geladenen Fahrten schon die nächsten drei.
+        int to = !later ? Math.max(0, at - n) : key.isEmpty() ? at : at + n;
+        if (to >= list.size()) return;
+        if (to == Timetable.start(list, "", now)) unpage();
+        else p.edit().putString(id + ".page", list.get(to).key()).putLong(id + ".pageUntil", System.currentTimeMillis() + 10 * 60000).commit();
     }
 
     /** Die angepinnte Fahrt gilt für die App und alle Widgets. Eine Viertelstunde nach der Ankunft löst sie sich von selbst. */
@@ -113,14 +192,6 @@ final class Store {
         e.commit();
     }
 
-    /** Die letzten zwei Abfahrten. */
-    List<Timetable.Journey> earlier() { return Timetable.earlier(System.currentTimeMillis(), s("data"), s("past")); }
-
-    /** Im niedrigen Widget blendet der Uhr-Knopf die früheren Fahrten für fünf Minuten ein. */
-    boolean showPast() { return p.getLong(id + ".pastUntil", 0) > System.currentTimeMillis(); }
-    long pastUntil() { return p.getLong(id + ".pastUntil", 0); }
-    void showPast(boolean on) { p.edit().putLong(id + ".pastUntil", on ? System.currentTimeMillis() + 5 * 60000 : 0).commit(); }
-
     /** Nach der Ankunft würde sich die Fahrt gleich wieder lösen. */
     static boolean canPin(Timetable.Journey j) { return j.arrReal + 15 * 60000 > System.currentTimeMillis(); }
 
@@ -128,24 +199,8 @@ final class Store {
     Timetable.Journey find(String key) {
         Timetable.Journey pin = pinned();
         if (pin != null && pin.key().equals(key)) return pin;
-        for (String json : new String[] {s("data"), s("past")})
-            try {
-                if (!json.isEmpty()) for (Timetable.Journey j : Timetable.journeys(json)) if (j.key().equals(key)) return j;
-            } catch (JSONException ignored) { }
+        for (Timetable.Journey j : pool()) if (j.key().equals(key)) return j;
         return null;
-    }
-
-    /** Alle Fahrten, die noch nicht abgefahren sind. */
-    List<Timetable.Journey> coming() {
-        String data = s("data");
-        if (data.isEmpty()) return Collections.emptyList();
-        List<Timetable.Journey> out = new ArrayList<Timetable.Journey>();
-        try {
-            for (Timetable.Journey j : Timetable.journeys(data)) if (j.real + 30000 > System.currentTimeMillis()) out.add(j);
-        } catch (JSONException e) {
-            return Collections.emptyList();
-        }
-        return out;
     }
 
     void clear() {

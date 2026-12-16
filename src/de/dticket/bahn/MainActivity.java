@@ -11,9 +11,11 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.text.InputType;
 import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -30,6 +32,8 @@ public class MainActivity extends Activity {
     private EditText contact;
     private TextView results;
     private LinearLayout rows;
+    private int before = 0, after = 3;
+    private boolean loading;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -173,6 +177,8 @@ public class MainActivity extends Activity {
             return;
         }
         rows.removeAllViews();
+        before = 0;
+        after = 3;
         results.setText("Verbindungen werden geladen");
         new Thread(new Runnable() {
             @Override public void run() {
@@ -185,30 +191,98 @@ public class MainActivity extends Activity {
     private void show(String error) {
         rows.removeAllViews();
         if (error != null) { results.setText("Abruf fehlgeschlagen: " + error); return; }
-        List<Timetable.Journey> list = store.coming();
+        if (store.at() == 0) { results.setText(""); return; }
+        long now = System.currentTimeMillis();
+        List<Timetable.Journey> list = store.list();
         Timetable.Journey pin = store.pinned();
-        results.setText(!list.isEmpty() ? "Stand " + Timetable.clock(store.at()) + ". Antippen zeigt Umstiege und Gleise, dort kannst du auch anpinnen." : store.at() != 0 ? "Keine passende Verbindung gefunden" : "");
-        if (pin != null) entry(pin, "Angepinnt: " + pin.first().from + " → " + pin.last().to + "\n");
-        for (Timetable.Journey j : store.earlier()) if (pin == null || !pin.key().equals(j.key())) entry(j, "Schon abgefahren\n").setTextColor(getColor(R.color.muted));
-        for (Timetable.Journey j : list) if (pin == null || !pin.key().equals(j.key())) entry(j, "");
+        int next = Timetable.start(list, "", now);
+        results.setText("Stand " + Timetable.clock(store.at()) + ". Antippen zeigt Umstiege und Gleise, die Nadel pinnt an.");
+        if (pin != null) entry(pin, "Angepinnt: " + pin.first().from + " → " + pin.last().to + "\n", R.color.accent, true, now);
+        button(rows, "▲ Früher", new View.OnClickListener() { @Override public void onClick(View v) { more(false); } });
+        for (int i = Math.max(0, next - before); i < Math.min(list.size(), next + after); i++) entry(list.get(i), "", i < next ? R.color.muted : R.color.ink, false, now);
+        if (next >= list.size()) text(rows, "Keine weitere Abfahrt geladen", 14);
+        button(rows, "▼ Später", new View.OnClickListener() { @Override public void onClick(View v) { more(true); } });
     }
 
-    private TextView entry(final Timetable.Journey j, String before) {
+    /** Zeigt drei Fahrten mehr davor oder danach und lädt sie bei Bedarf nach. */
+    private void more(final boolean later) {
+        if (loading) return;
+        loading = true;
+        results.setText("Verbindungen werden geladen");
+        new Thread(new Runnable() {
+            @Override public void run() {
+                List<Timetable.Journey> list = store.list();
+                int next = Timetable.start(list, "", System.currentTimeMillis());
+                final String error = (later ? next + after + 3 > list.size() : next < before + 3) ? store.more(later) : null;
+                runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        loading = false;
+                        if (error != null) toast(error);
+                        else if (later) after += 3; else before += 3;
+                        show(null);
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private void entry(final Timetable.Journey j, String before, int color, final boolean pinned, long now) {
         TypedValue touch = new TypedValue();
         getTheme().resolveAttribute(android.R.attr.selectableItemBackground, touch, true);
-        TextView t = text(rows, before + Timetable.clock(j.plan) + (j.cancelled ? " fällt aus" : j.delay() > 0 ? " +" + j.delay() : "") + "   " + j.meta() + "   " + j.arrival(), 16);
-        t.setTextColor(getColor(before.isEmpty() ? R.color.ink : R.color.accent));
+        LinearLayout line = new LinearLayout(this);
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        rows.addView(line);
+        TextView t = text(line, before + Timetable.when(j.plan, now) + (j.cancelled ? " fällt aus" : j.delay() > 0 ? " +" + j.delay() : "") + "   " + j.meta() + "   " + j.arrival(), 16);
+        t.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        t.setTextColor(getColor(color));
         t.setBackgroundResource(touch.resourceId);
         t.setPadding(0, dp(12), 0, dp(12));
         t.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { startActivity(DetailActivity.intent(MainActivity.this, id, j)); }
         });
-        return t;
+        if (!Store.canPin(j)) return;
+        ImageView p = new ImageView(this);
+        p.setImageResource(R.drawable.ic_pin);
+        p.setColorFilter(getColor(pinned ? R.color.accent : R.color.muted));
+        p.setPadding(dp(12), dp(12), dp(12), dp(12));
+        p.setContentDescription(pinned ? "Anpinnen aufheben" : "Verbindung anpinnen");
+        p.setBackgroundResource(touch.resourceId);
+        line.addView(p, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        p.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                if (pinned) store.unpin(); else store.pin(j);
+                show(null);
+                new Thread(new Runnable() {
+                    @Override public void run() {
+                        if (!pinned) store.refreshPin();
+                        BahnWidget.drawAll(getApplicationContext());
+                        runOnUiThread(new Runnable() { @Override public void run() { if (!isDestroyed()) show(null); } });
+                    }
+                }).start();
+            }
+        });
     }
 
     @Override protected void onResume() {
         super.onResume();
         show(null);
+        if (!store.ready() || loading || System.currentTimeMillis() - store.at() < 5 * 60000) return;
+        loading = true;
+        new Thread(new Runnable() {
+            @Override public void run() {
+                store.refreshPin();
+                final String error = store.refresh();
+                runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        loading = false;
+                        before = 0;
+                        after = 3;
+                        show(null);
+                        if (error != null) toast("Abruf fehlgeschlagen: " + error);
+                    }
+                });
+            }
+        }).start();
     }
 
     /** requestPinAppWidget gibt es ab Android 8. Der Aufruf geht über Reflection, weil gegen API 23 gebaut wird. */
