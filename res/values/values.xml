@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Bahn mit D-Ticket</string>
+    <color name="ground">#24262B</color>
+    <color name="ink">#FFFFFF</color>
+    <color name="soft">#C3C4C5</color>
+    <color name="accent">#FFC24D</color>
+    <color name="late">#FFB3A1</color>
+    <style name="App" parent="android:Theme.Material">
+        <item name="android:windowBackground">@color/ground</item>
+        <item name="android:colorPrimary">@color/ground</item>
+        <item name="android:colorPrimaryDark">@color/ground</item>
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:navigationBarColor">@color/ground</item>
+    </style>
+</resources>

@@ -1,0 +1,200 @@
+package de.dticket.bahn;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.app.PendingIntent;
+import android.appwidget.AppWidgetManager;
+import android.content.ComponentName;
+import android.content.DialogInterface;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Bundle;
+import android.text.InputType;
+import android.view.View;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+import java.util.List;
+
+/** Strecke wählen und Verbindungen ansehen. Dient auch als Einrichtung eines Widgets. */
+public class MainActivity extends Activity {
+    private int id;
+    private boolean configuring;
+    private Store store;
+    private String fromId, fromName, toId, toName;
+    private Button from, to;
+    private EditText contact;
+    private TextView results;
+
+    @Override protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        id = getIntent().getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 0);
+        configuring = AppWidgetManager.ACTION_APPWIDGET_CONFIGURE.equals(getIntent().getAction());
+        if (configuring) setResult(RESULT_CANCELED, new Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id));
+        store = new Store(this, id);
+        fromId = store.fromId(); fromName = store.fromName(); toId = store.toId(); toName = store.toName();
+
+        int pad = dp(20);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(pad, pad, pad, pad);
+        from = button(box, "", new View.OnClickListener() { @Override public void onClick(View v) { ask(true); } });
+        to = button(box, "", new View.OnClickListener() { @Override public void onClick(View v) { ask(false); } });
+        button(box, "Richtung tauschen", new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                String i = fromId, n = fromName;
+                fromId = toId; fromName = toName; toId = i; toName = n;
+                label();
+            }
+        });
+        text(box, "Dein Kontakt (E-Mail oder Website). Der Datendienst Transitous verlangt ihn bei jeder Anfrage. Er geht nur dorthin.", 13);
+        contact = new EditText(this);
+        contact.setSingleLine(true);
+        contact.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+        contact.setHint("name@beispiel.de");
+        contact.setText(store.contact());
+        box.addView(contact);
+        button(box, id == 0 ? "Speichern und Verbindungen laden" : "Für dieses Widget speichern", new View.OnClickListener() { @Override public void onClick(View v) { save(); } });
+        if (id == 0) button(box, "Widget zum Startbildschirm hinzufügen", new View.OnClickListener() { @Override public void onClick(View v) { pin(); } });
+        results = text(box, "", 16);
+        TextView source = text(box, "Nur Nahverkehr: RE, RB, S- und U-Bahn, Tram, Bus. Ohne Gewähr, dass das Deutschlandticket auf jeder Fahrt gilt.\n\nDaten: Transitous, Quellen und Lizenzen ansehen", 13);
+        source.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://transitous.org/sources/"))); } catch (RuntimeException e) { toast("Kein Browser gefunden"); }
+            }
+        });
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(box);
+        setContentView(scroll);
+        label();
+        show(null);
+    }
+
+    private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
+
+    private Button button(LinearLayout box, String label, View.OnClickListener tap) {
+        Button b = new Button(this);
+        b.setAllCaps(false);
+        b.setText(label);
+        b.setOnClickListener(tap);
+        box.addView(b);
+        return b;
+    }
+
+    private TextView text(LinearLayout box, String words, int size) {
+        TextView t = new TextView(this);
+        t.setText(words);
+        t.setTextSize(size);
+        t.setTextColor(getColor(R.color.soft));
+        t.setPadding(0, dp(12), 0, dp(4));
+        box.addView(t);
+        return t;
+    }
+
+    private void label() {
+        from.setText("Von: " + (fromId.isEmpty() ? "Bahnhof wählen" : fromName));
+        to.setText("Nach: " + (toId.isEmpty() ? "Bahnhof wählen" : toName));
+    }
+
+    private void toast(String words) { Toast.makeText(this, words, Toast.LENGTH_LONG).show(); }
+
+    /** Der Kontakt aus dem Feld, oder null mit Hinweis. */
+    private String checkedContact() {
+        String c = contact.getText().toString().trim();
+        if (c.matches("\\S+@\\S+\\.\\S+|(https?://)?\\S+\\.\\S+")) return c;
+        toast("Bitte zuerst eine E-Mail-Adresse oder Website als Kontakt eintragen");
+        contact.requestFocus();
+        return null;
+    }
+
+    private void ask(final boolean start) {
+        final String who = checkedContact();
+        if (who == null) return;
+        final EditText field = new EditText(this);
+        field.setSingleLine(true);
+        field.setHint("z. B. Bremen Hbf");
+        new AlertDialog.Builder(this).setTitle(start ? "Abfahrt" : "Ziel").setView(field).setNegativeButton("Abbrechen", null)
+                .setPositiveButton("Suchen", new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface d, int w) {
+                        String name = field.getText().toString().trim();
+                        if (!name.isEmpty()) find(start, name, who);
+                    }
+                }).show();
+    }
+
+    private void find(final boolean start, final String name, final String who) {
+        new Thread(new Runnable() {
+            @Override public void run() {
+                List<Timetable.Station> found = null;
+                String problem = null;
+                try { found = Timetable.search(name, who); } catch (Exception e) { problem = "Suche fehlgeschlagen: " + e.getMessage(); }
+                final List<Timetable.Station> list = found;
+                final String error = problem;
+                runOnUiThread(new Runnable() { @Override public void run() { if (!isFinishing() && !isDestroyed()) choose(start, list, error); } });
+            }
+        }).start();
+    }
+
+    private void choose(final boolean start, final List<Timetable.Station> list, String error) {
+        if (error != null) { toast(error); return; }
+        if (list.isEmpty()) { toast("Keinen Bahnhof gefunden"); return; }
+        String[] names = new String[Math.min(10, list.size())];
+        for (int i = 0; i < names.length; i++) {
+            Timetable.Station s = list.get(i);
+            names[i] = s.name + (s.area.isEmpty() || s.name.contains(s.area) ? "" : ", " + s.area) + (s.rail ? "" : " (kein Zughalt)");
+        }
+        new AlertDialog.Builder(this).setTitle("Bahnhof wählen").setItems(names, new DialogInterface.OnClickListener() {
+            @Override public void onClick(DialogInterface d, int i) {
+                Timetable.Station s = list.get(i);
+                if (start) { fromId = s.id; fromName = s.name; } else { toId = s.id; toName = s.name; }
+                label();
+            }
+        }).show();
+    }
+
+    private void save() {
+        String who = checkedContact();
+        if (who == null) return;
+        if (fromId.isEmpty() || toId.isEmpty()) { toast("Bitte beide Bahnhöfe wählen"); return; }
+        store.contact(who);
+        store.route(fromId, fromName, toId, toName);
+        if (id != 0) {
+            BahnWidget.draw(this, id, false);
+            sendBroadcast(new Intent(this, BahnWidget.class).setAction(AppWidgetManager.ACTION_APPWIDGET_UPDATE).putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, new int[] {id}));
+            if (configuring) setResult(RESULT_OK, new Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id));
+            finish();
+            return;
+        }
+        results.setText("Verbindungen werden geladen");
+        new Thread(new Runnable() {
+            @Override public void run() {
+                final String error = store.refresh();
+                runOnUiThread(new Runnable() { @Override public void run() { show(error); } });
+            }
+        }).start();
+    }
+
+    private void show(String error) {
+        if (error != null) { results.setText("Abruf fehlgeschlagen: " + error); return; }
+        StringBuilder out = new StringBuilder();
+        for (Timetable.Journey j : store.coming())
+            out.append(Timetable.clock(j.plan)).append(j.cancelled ? " fällt aus" : j.delay() > 0 ? " +" + j.delay() : "").append("   ").append(j.meta()).append("   ").append(j.arrival()).append("\n");
+        if (out.length() == 0 && store.at() != 0) out.append("Keine passende Verbindung gefunden");
+        else if (out.length() > 0) out.append("Stand ").append(Timetable.clock(store.at()));
+        results.setText(out);
+    }
+
+    /** requestPinAppWidget gibt es ab Android 8. Der Aufruf geht über Reflection, weil gegen API 23 gebaut wird. */
+    private void pin() {
+        if (!store.ready()) { toast("Bitte zuerst die Strecke speichern"); return; }
+        try {
+            Object ok = AppWidgetManager.class.getMethod("requestPinAppWidget", ComponentName.class, Bundle.class, PendingIntent.class)
+                    .invoke(AppWidgetManager.getInstance(this), new ComponentName(this, BahnWidget.class), null, null);
+            if (Boolean.TRUE.equals(ok)) return;
+        } catch (ReflectiveOperationException ignored) { }
+        toast("Bitte lange auf den Startbildschirm drücken und unter Widgets hinzufügen");
+    }
+}
