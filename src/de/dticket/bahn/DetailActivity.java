@@ -3,6 +3,8 @@ package de.dticket.bahn;
 import android.app.Activity;
 import android.appwidget.AppWidgetManager;
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
@@ -91,15 +93,42 @@ public class DetailActivity extends Activity {
         button("Auf bahn.de im Browser suchen", new View.OnClickListener() { @Override public void onClick(View v) { open(j, false); } });
     }
 
+    private static final String[] NAVIGATOR = {"de.hafas.android.db", "de.hafas.android.db.huawei"};
+
+    /**
+     * Zum DB Navigator in drei Stufen: der Suchlink direkt in der App; nimmt sie ihn nicht an, die App einfach starten
+     * und Start und Ziel in die Zwischenablage legen; ist sie nicht installiert, eine Auswahl, mit der auch der Browser geht.
+     */
     private void open(Timetable.Journey j, boolean app) {
+        Uri link;
         try {
-            Intent view = new Intent(Intent.ACTION_VIEW, Uri.parse(Timetable.dbLink(new DbStations(getAssets().open("stations.txt")), j))).addCategory(Intent.CATEGORY_BROWSABLE);
+            link = Uri.parse(Timetable.dbLink(new DbStations(getAssets().open("stations.txt")), j));
+        } catch (IOException e) {
+            Toast.makeText(this, "Bahnhofsliste fehlt", Toast.LENGTH_LONG).show();
+            return;
+        }
+        Intent view = new Intent(Intent.ACTION_VIEW, link).addCategory(Intent.CATEGORY_BROWSABLE);
+        if (!app) {
             // Der Selektor wählt einen Browser, sonst finge der DB Navigator auch diesen Link ab.
-            if (app) view.setPackage("de.hafas.android.db");
-            else view.setSelector(new Intent(Intent.ACTION_VIEW, Uri.parse("http://")).addCategory(Intent.CATEGORY_BROWSABLE));
-            startActivity(view);
-        } catch (ActivityNotFoundException | IOException e) {
-            Toast.makeText(this, app ? "DB Navigator nicht gefunden" : "Kein Browser gefunden", Toast.LENGTH_LONG).show();
+            view.setSelector(new Intent(Intent.ACTION_VIEW, Uri.parse("http://")).addCategory(Intent.CATEGORY_BROWSABLE));
+            try { startActivity(view); } catch (ActivityNotFoundException e) { Toast.makeText(this, "Kein Browser gefunden", Toast.LENGTH_LONG).show(); }
+            return;
+        }
+        for (String pkg : NAVIGATOR)
+            try { startActivity(new Intent(view).setPackage(pkg)); return; } catch (ActivityNotFoundException | SecurityException ignored) { }
+        for (String pkg : NAVIGATOR) {
+            Intent start = getPackageManager().getLaunchIntentForPackage(pkg);
+            if (start == null) continue;
+            String route = j.first().from + " → " + j.last().to + ", ab " + Timetable.clock(j.plan);
+            ClipboardManager clip = getSystemService(ClipboardManager.class);
+            if (clip != null) clip.setPrimaryClip(ClipData.newPlainText("Verbindung", route));
+            Toast.makeText(this, "Der DB Navigator nimmt keine Suche an. Bitte dort eingeben: " + route, Toast.LENGTH_LONG).show();
+            try { startActivity(start); return; } catch (ActivityNotFoundException | SecurityException ignored) { }
+        }
+        try {
+            startActivity(Intent.createChooser(new Intent(Intent.ACTION_VIEW, link), "Verbindung öffnen mit"));
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(this, "Weder DB Navigator noch Browser gefunden", Toast.LENGTH_LONG).show();
         }
     }
 

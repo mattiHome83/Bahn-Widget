@@ -1,9 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="de.dticket.bahn" android:versionCode="11" android:versionName="2.0">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="de.dticket.bahn" android:versionCode="12" android:versionName="2.1">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Ab Android 11 nötig, um zu sehen, ob der DB Navigator installiert ist, und ihn zu starten. -->
+    <queries>
+        <package android:name="de.hafas.android.db" />
+        <package android:name="de.hafas.android.db.huawei" />
+    </queries>
     <application android:label="@string/app_name" android:icon="@mipmap/ic_launcher" android:theme="@style/App" android:allowBackup="false" android:supportsRtl="true">
         <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden">
             <intent-filter>
