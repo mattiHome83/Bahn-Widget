@@ -17,6 +17,10 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.io.IOException;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+import java.util.TimeZone;
 
 /** Alle Züge, Gleise, Umstiege und Verspätungen einer Verbindung. Hier lässt sie sich auch anpinnen. */
 public class DetailActivity extends Activity {
@@ -96,10 +100,34 @@ public class DetailActivity extends Activity {
     private static final String[] NAVIGATOR = {"de.hafas.android.db", "de.hafas.android.db.huawei"};
 
     /**
-     * Zum DB Navigator in drei Stufen: der Suchlink direkt in der App; nimmt sie ihn nicht an, die App einfach starten
-     * und Start und Ziel in die Zwischenablage legen; ist sie nicht installiert, eine Auswahl, mit der auch der Browser geht.
+     * Zum DB Navigator: zuerst den Teilen-Link der DB für genau diese Fahrt holen, das braucht das Netz und dauert kurz.
+     * Klappt das nicht, der Suchlink, dann die alte Adresse der App, dann die App ohne Suche, zuletzt eine Auswahl.
      */
-    private void open(Timetable.Journey j, boolean app) {
+    private void open(final Timetable.Journey j, final boolean app) {
+        if (!app) { fallback(j, false); return; }
+        if (busy) return;
+        busy = true;
+        Toast.makeText(this, "Verbindung wird bei der DB gesucht", Toast.LENGTH_SHORT).show();
+        new Thread(new Runnable() {
+            @Override public void run() {
+                final String share = DbShare.link(j);
+                runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        busy = false;
+                        if (isDestroyed()) return;
+                        Intent view = share == null ? null : new Intent(Intent.ACTION_VIEW, Uri.parse(share)).addCategory(Intent.CATEGORY_BROWSABLE);
+                        for (String pkg : NAVIGATOR)
+                            try { if (view != null) { startActivity(new Intent(view).setPackage(pkg)); return; } } catch (ActivityNotFoundException | SecurityException ignored) { }
+                        fallback(j, true);
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private boolean busy;
+
+    private void fallback(Timetable.Journey j, boolean app) {
         Uri link;
         try {
             link = Uri.parse(Timetable.dbLink(new DbStations(getAssets().open("stations.txt")), j));
@@ -116,6 +144,13 @@ public class DetailActivity extends Activity {
         }
         for (String pkg : NAVIGATOR)
             try { startActivity(new Intent(view).setPackage(pkg)); return; } catch (ActivityNotFoundException | SecurityException ignored) { }
+        // Ältere, nicht dokumentierte Adresse der App mit Start, Ziel und Uhrzeit.
+        SimpleDateFormat day = new SimpleDateFormat("dd.MM.yy", Locale.GERMANY), hour = new SimpleDateFormat("HH:mm", Locale.GERMANY);
+        day.setTimeZone(TimeZone.getTimeZone("Europe/Berlin"));
+        hour.setTimeZone(TimeZone.getTimeZone("Europe/Berlin"));
+        Uri old = Uri.parse("dbnavigator://query.exe/dn?S=" + Uri.encode(j.first().from) + "&Z=" + Uri.encode(j.last().to) + "&date=" + day.format(new Date(j.plan))
+                + "&time=" + hour.format(new Date(j.plan)) + "&timesel=depart&start=1");
+        try { startActivity(new Intent(Intent.ACTION_VIEW, old)); return; } catch (ActivityNotFoundException | SecurityException ignored) { }
         for (String pkg : NAVIGATOR) {
             Intent start = getPackageManager().getLaunchIntentForPackage(pkg);
             if (start == null) continue;

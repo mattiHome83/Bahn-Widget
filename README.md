@@ -26,7 +26,7 @@ Die Nadel in der App-Liste oder der Knopf in den Details hält eine Verbindung o
 
 ## Details und DB Navigator
 
-Ein Tipp auf eine Verbindung zeigt alle Züge, Gleise, Umstiege und Verspätungen. Von dort führen Knöpfe zur Suche im DB Navigator und auf bahn.de. Nimmt der DB Navigator den Suchlink nicht an, startet die App ihn einfach und legt Start, Ziel und Uhrzeit in die Zwischenablage.
+Ein Tipp auf eine Verbindung zeigt alle Züge, Gleise, Umstiege und Verspätungen. Von dort führen Knöpfe zur Suche im DB Navigator und auf bahn.de. Dafür sucht die App dieselbe Fahrt bei der DB und lässt sich einen Teilen-Link ausstellen, wie ihn der DB Navigator selbst erzeugt. Diese Adressen der DB sind nicht dokumentiert und können sich ändern. Klappt das nicht, startet die App ihn einfach und legt Start, Ziel und Uhrzeit in die Zwischenablage.
 
 ## Grenzen
 

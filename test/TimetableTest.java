@@ -77,6 +77,12 @@ public class TimetableTest {
         s = Timetable.nearFirst(Timetable.stations("[{\"type\":\"STOP\",\"id\":\"k\",\"name\":\"Marienplatz\",\"lat\":50,\"lon\":8,\"modes\":[\"REGIONAL_RAIL\"]},{\"type\":\"STOP\",\"id\":\"m\",\"name\":\"Marienplatz\",\"lat\":48.137,\"lon\":11.575,\"modes\":[\"SUBWAY\",\"SUBURBAN\",\"BUS\"]}]"));
         is("m", s.get(0).id); is("U-Bahn, S-Bahn, Bus", s.get(0).modes);
         is("", db.find("Odeonsplatz", 48.1425, 11.5775, false).id);
+        // DB-Teilen: gleiche Soll-Zeiten finden, auch wenn die DB sie an anderer Stelle nennt.
+        Timetable.Journey re = l.get(0);
+        JSONArray dbv = new JSONArray("[{\"ctxRecon\":\"falsch\",\"verbindungsAbschnitte\":[{\"verkehrsmittel\":{\"typ\":\"PUBLICTRANSPORT\"},\"abfahrtsZeitpunkt\":\"2026-12-16T05:19:00\",\"ankunftsZeitpunkt\":\"2026-12-16T05:45:00\"}]},"
+            + "{\"ctxRecon\":\"richtig\",\"verbindungsAbschnitte\":[{\"verkehrsmittel\":{\"typ\":\"WALK\"}},{\"verkehrsmittel\":{\"typ\":\"PUBLICTRANSPORT\"},\"halte\":[{\"abfahrt\":{\"sollzeit\":\"2026-12-16T05:31:00\"}},{\"ankunft\":{\"sollzeit\":\"2026-12-16T06:01:00\"}}]}]}]");
+        is("richtig", DbShare.match(dbv, re)); is("2026-12-16T05:31:00", DbShare.local(re.plan)); is("+01:00", DbShare.offset(re.plan)); is("+02:00", DbShare.offset(Timetable.time("2026-07-01T10:00:00Z")));
+        is("falsch", DbShare.match(new JSONArray("[" + dbv.getJSONObject(0).toString().replace("05:19", "05:33").replace("05:45", "06:01") + "]"), re));
         System.out.println("OK");
     }
 }
